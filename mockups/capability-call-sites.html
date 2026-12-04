@@ -1,0 +1,255 @@
+<div id="vs-call-preview">
+  <div class="viz-carousel" aria-label="Capability annotation styles">
+    <section data-variant="Margin + hover" data-style="margin"></section>
+    <section data-variant="Underlined calls" data-style="underline" hidden></section>
+    <section data-variant="Underline + margin" data-style="both" hidden></section>
+  </div>
+  <template id="vs-call-file">
+    <article class="file">
+      <header>
+        <h2><span>cloud.google.com/go/auth/credentials/idtoken/</span>idtoken.go</h2>
+        <div class="meta"><strong>Modified</strong> v0.16.1 → v0.18.2</div>
+      </header>
+      <div class="controls">
+        <div class="modes" role="group" aria-label="File view">
+          <button type="button" data-mode="diff" aria-pressed="false">Diff</button>
+          <button type="button" data-mode="source" aria-pressed="true">Full file</button>
+        </div>
+        <span>Capslock · darwin/arm64</span>
+      </div>
+      <div class="listing" role="region" aria-label="File excerpts"></div>
+    </article>
+  </template>
+  <style>
+    #vs-call-preview { color-scheme:light dark; }
+    #vs-call-preview [hidden] { display:none!important; }
+    #vs-call-preview .file {
+      --paper:light-dark(#fff,#19232e); --ink:light-dark(#203048,#e0e9f4);
+      --muted:light-dark(#59697b,#adbccc); --rule:light-dark(#dce2e8,#3c4959);
+      --soft:light-dark(#f5f7f9,#242e39); --accent:light-dark(#2556a1,#a9cdfa);
+      --add:light-dark(#e7f5ea,#233b31); --hint:light-dark(#57687a,#adbdcb);
+      --mono:"IBM Plex Mono",SFMono-Regular,Consolas,"Liberation Mono",monospace;
+      box-sizing:border-box; width:100%; min-width:0; padding:16px;
+      color:var(--ink); background:var(--paper); border:1px solid var(--rule); border-radius:7px;
+      font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    #vs-call-preview .file * { box-sizing:border-box; }
+    #vs-call-preview .file h2 { margin:0; font:600 16px/1.5 var(--mono); overflow-wrap:anywhere; }
+    #vs-call-preview .file h2 span { color:var(--muted); font-weight:400; }
+    #vs-call-preview .meta, #vs-call-preview .controls { display:flex; align-items:center; flex-wrap:wrap; gap:9px; color:var(--muted); font-size:12px; }
+    #vs-call-preview .meta { margin:5px 0 15px; }
+    #vs-call-preview .meta strong { color:light-dark(#795917,#dfc78d); }
+    #vs-call-preview .controls { justify-content:space-between; margin-bottom:10px; }
+    #vs-call-preview .modes { display:flex; padding:2px; background:var(--soft); border:1px solid var(--rule); border-radius:5px; }
+    #vs-call-preview button { color:inherit; font:inherit; }
+    #vs-call-preview .modes button { border:1px solid transparent; border-radius:3px; background:transparent; color:var(--muted); padding:3px 9px; font:500 12px/1.4 system-ui; }
+    #vs-call-preview .modes button[aria-pressed=true] { border-color:var(--rule); background:var(--paper); color:var(--ink); }
+    #vs-call-preview .listing { overflow:hidden; border:1px solid var(--rule); border-radius:5px; }
+    #vs-call-preview .row { --base:var(--paper); display:grid; grid-template-columns:4.7ch minmax(0,1fr); align-items:stretch; background:var(--base); font:13px/24px var(--mono); }
+    #vs-call-preview .row.add { --base:var(--add); }
+    #vs-call-preview .num { padding-right:7px; color:var(--muted); text-align:right; user-select:none; }
+    #vs-call-preview .body { display:flex; flex-wrap:wrap; align-items:baseline; gap:0 10px; padding:0 7px; min-width:0; border-left:1px solid var(--rule); }
+    #vs-call-preview .src { flex:1 1 auto; min-width:0; background:transparent; color:inherit; font:inherit; white-space:pre-wrap; overflow-wrap:anywhere; }
+    #vs-call-preview .body:has(.hint) .src { flex-basis:min-content; }
+    #vs-call-preview .hint { margin-left:auto; display:inline-flex; align-items:baseline; gap:6px; white-space:nowrap; user-select:none; }
+    #vs-call-preview .trigger { background:transparent; border:0; padding:0; border-radius:2px; }
+    #vs-call-preview .label, #vs-call-preview .caption { color:var(--hint); font:500 11.5px/22px system-ui; }
+    #vs-call-preview .call { color:var(--ink); font:inherit; text-decoration:underline dotted color-mix(in srgb,var(--ink) 45%,transparent); text-underline-offset:3px; }
+    #vs-call-preview .row.active .call, #vs-call-preview .call:hover, #vs-call-preview .trigger:focus-visible { color:var(--accent); }
+    #vs-call-preview .doc { display:inline-flex; align-items:center; justify-content:center; min-width:20px; min-height:20px; border-radius:3px; color:var(--accent); font:600 15px/1 system-ui; text-decoration:none; }
+    #vs-call-preview .doc:hover, #vs-call-preview .doc:focus-visible { background:color-mix(in srgb,var(--accent) 10%,var(--paper)); }
+    #vs-call-preview .hint .doc { opacity:0; }
+    #vs-call-preview .row:is(:hover,:focus-within,.active) .doc { opacity:1; }
+    #vs-call-preview [data-style=margin] .tagged:is(:hover,:focus-within,.active) .body { background:color-mix(in srgb,var(--accent) 5%,var(--base)); }
+    #vs-call-preview [data-style=underline] .row:not(:hover,:focus-within,.active) .caption { visibility:hidden; }
+    #vs-call-preview .gap { padding:0 13px; background:var(--soft); border-block:1px solid var(--rule); color:var(--hint); font:12px/18px var(--mono); }
+    #vs-call-preview .detail { margin:0; padding:8px 12px 9px max(16px,5ch); background:var(--soft); border-block:1px solid var(--rule); color:var(--ink); font:12px/1.6 system-ui; }
+    #vs-call-preview .finding + .finding { margin-top:5px; }
+    #vs-call-preview .name { font-weight:600; }
+    #vs-call-preview .kind { margin-left:8px; color:var(--muted); }
+    #vs-call-preview .route { display:flex; align-items:baseline; gap:3px; flex-wrap:wrap; }
+    #vs-call-preview .route code, #vs-call-preview .middle code { background:none; color:var(--ink); font:12px/1.6 var(--mono); overflow-wrap:anywhere; }
+    #vs-call-preview .symbol { display:inline; }
+    #vs-call-preview .join { color:var(--muted); margin:0 3px; }
+    #vs-call-preview .fold { border:0; border-bottom:1px dotted var(--muted); padding:0 2px; background:none; color:var(--accent); font:inherit; }
+    #vs-call-preview .middle { margin:5px 0 6px; padding-left:3.5ch; color:var(--muted); }
+    #vs-call-preview :is(button,a):focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+    @media(max-width:620px) {
+      #vs-call-preview .file { padding:10px; }
+      #vs-call-preview .row { font-size:12px; }
+      #vs-call-preview .body:has(.hint) .src { flex-basis:100%; }
+      #vs-call-preview .hint { margin-left:0; }
+    }
+    @media(hover:none) {
+      #vs-call-preview .hint .doc { opacity:1; }
+      #vs-call-preview [data-style=underline] .row .caption { visibility:visible; }
+    }
+    @media(pointer:coarse) {
+      #vs-call-preview .doc, #vs-call-preview .trigger, #vs-call-preview .fold, #vs-call-preview .modes button { min-height:44px; }
+      #vs-call-preview .doc { min-width:44px; }
+    }
+  </style>
+  <script>
+    (() => {
+      const root = document.getElementById("vs-call-preview");
+      const template = document.getElementById("vs-call-file");
+      const source = [
+        [187,'    }'], [188,'    creds, err := credentials.DetectDefault(&credentials.DetectOptions{'],
+        [189,'        Scopes:           defaultScopes,'], [190,'        CredentialsJSON:  b,'],
+        [207,'    }'], [208,'    filename := credsfile.GetFileNameFromEnv(fnOverride)'],
+        [209,'    if filename != "" {'], [210,'        b, _ := os.ReadFile(filename)'],
+        [211,'        return b'], [212,'    }'], [263,'    b, err := os.ReadFile(filename)'],
+        [264,'    if err != nil {'], [265,'        return nil, err'], [266,'    }']
+      ];
+      const diff = [
+        [262,'func NewCredentialsFromFile(credType credentials.CredType, filename string, opts *Options) (*auth.Credentials, error) {'],
+        ...source.filter(([n]) => n >= 263), [267,'    return NewCredentialsFromJSON(credType, b, opts)'], [268,'}']
+      ];
+      // Shortest reported path per displayed call site and capability in a local Capslock scan.
+      // These are static call paths. Neither the order of findings nor the path length implies severity.
+      const detect = 'credentials.DetectDefault', envFile = 'credsfile.GetFileNameFromEnv';
+      const read = 'os.ReadFile', env = 'os.Getenv';
+      const common = [detect,'credentials.readCredentialsFileJSON','credentials.fileCredentials','credentials.handleServiceAccount',
+        'credentials.configureSelfSignedJWT','internal.ParseKey','x509.ParsePKCS8PrivateKey','mldsa.NewPrivateKey',
+        'crypto/internal/fips140/mldsa.NewPrivateKey44','sync.OnceFunc$1','sync.OnceFunc$1$1',
+        '(*pickfirst.pickfirstBalancer).ExitIdle$bound','(*pickfirst.pickfirstBalancer).ExitIdle',
+        '(*pickfirst.pickfirstBalancer).startFirstPassLocked','(*pickfirst.pickfirstBalancer).requestConnectionLocked',
+        '(*grpc.acBalancerWrapper).Connect','(*grpc.addrConn).connect','(*grpc.addrConn).resetTransportAndUnlock',
+        '(*grpc.addrConn).tryAllAddrs','(*grpc.addrConn).createTransport','transport.NewHTTP2Client',
+        '(*tls.Conn).Write','(*tls.Conn).Handshake','(*tls.Conn).HandshakeContext','(*tls.Conn).handshakeContext'];
+      const sites = new Map([
+        [188, [[ 'Files',[detect,read]], ['Read system state',[detect,env]],
+          ['Arbitrary execution',[...common,'(*tls.Conn).clientHandshake$bound','(*tls.Conn).clientHandshake',
+            '(*tls.Conn).loadSession','tls.anyValidVerifiedChain','(*x509.Certificate).Verify',
+            '(*x509.Certificate).systemVerify','macos.CFArrayAppendValue','macos.syscall']],
+          ['Runtime',[...common,'(*tls.Conn).serverHandshake$bound','(*tls.Conn).serverHandshake',
+            '(*tls.serverHandshakeState).handshake','(*tls.serverHandshakeState).checkForResumption',
+            'tls.ParseSessionState','(*tls.weakCertCache).newCert','runtime.AddCleanup[crypto/x509.Certificate, any]']]]],
+        [208,[['Read system state',[envFile,env]]]], [210,[['Files',[read]]]], [263,[['Files',[read]]]]
+      ]);
+      const auth = 'https://pkg.go.dev/cloud.google.com/go/auth@v0.18.2/';
+      const std = 'https://pkg.go.dev/';
+      const docs = new Map([[detect,auth+'credentials#DetectDefault'],[envFile,auth+'internal/credsfile#GetFileNameFromEnv'],
+        [env,std+'os#Getenv'],[read,std+'os#ReadFile'],['runtime.AddCleanup[crypto/x509.Certificate, any]',std+'runtime#AddCleanup']]);
+      function el(tag, cls, text) {
+        const out = document.createElement(tag);
+        if (cls) out.className = cls;
+        if (text !== undefined) out.textContent = text;
+        return out;
+      }
+      function docLink(name) {
+        const a = el('a','doc cursor-interaction','↗');
+        a.href = docs.get(name);
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.setAttribute('aria-label','Open ' + name + ' documentation in a new tab');
+        a.title = 'Documentation for ' + name;
+        return a;
+      }
+      function symbol(name) {
+        const span = el('span','symbol');
+        span.append(el('code','',name));
+        if (docs.has(name)) span.append(docLink(name));
+        return span;
+      }
+      function finding(name, path) {
+        const f = el('div','finding');
+        const direct = path.length === 1;
+        f.append(el('span','name',name),el('span','kind',direct ? 'direct' : 'transitive'));
+        const route = el('div','route');
+        route.append(symbol(path[0]));
+        f.append(route);
+        if (direct) return f;
+        const arrow = () => { const a = el('span','join','→'); a.setAttribute('aria-hidden','true'); return a; };
+        route.append(arrow());
+        if (path.length > 3) {
+          const between = path.slice(1,-1);
+          const fold = el('button','fold cursor-interaction',between.length + ' intermediate calls');
+          fold.type = 'button';
+          fold.setAttribute('aria-expanded','false');
+          const list = el('ol','middle');
+          list.hidden = true;
+          fold.addEventListener('click', () => {
+            if (!list.childElementCount) for (const step of between) {
+              const li = el('li');
+              li.append(symbol(step));
+              list.append(li);
+            }
+            list.hidden = !list.hidden;
+            fold.setAttribute('aria-expanded',String(!list.hidden));
+          });
+          route.append(fold,arrow());
+          f.append(list);
+        } else if (path.length === 3) route.append(symbol(path[1]),arrow());
+        route.append(symbol(path.at(-1)));
+        return f;
+      }
+      for (const section of root.querySelectorAll('[data-variant]')) {
+        const style = section.dataset.style;
+        section.append(template.content.cloneNode(true));
+        const listing = section.querySelector('.listing');
+        const buttons = [...section.querySelectorAll('[data-mode]')];
+        function render(mode) {
+          listing.replaceChildren();
+          buttons.forEach(b => b.setAttribute('aria-pressed',String(b.dataset.mode === mode)));
+          let previous, active;
+          for (const [n,text] of mode === 'diff' ? diff : source) {
+            if (previous && previous + 1 !== n) listing.append(el('div','gap','⋯'));
+            previous = n;
+            const row = el('div','row' + (mode === 'diff' ? ' add' : ''));
+            const body = el('div','body'), code = el('code','src',(mode === 'diff' ? '+' : '') + text);
+            row.append(el('span','num',n),body);
+            body.append(code);
+            listing.append(row);
+            const caps = sites.get(n);
+            if (!caps) continue;
+            row.classList.add('tagged');
+            const call = caps[0][1][0];
+            const summary = caps[0][0] + (caps.length > 1 ? ' +' + (caps.length - 1) : '');
+            const hint = el('span','hint'), detail = el('div','detail'), triggers = [];
+            detail.id = 'vs-detail-' + style + '-' + n;
+            detail.hidden = true;
+            function toggle(open) {
+              if (open && active) active(false);
+              if (open && !detail.childElementCount) for (const [name,path] of caps) detail.append(finding(name,path));
+              detail.hidden = !open;
+              row.classList.toggle('active',open);
+              triggers.forEach(b => b.setAttribute('aria-expanded',String(open)));
+              active = open ? toggle : null;
+            }
+            function trigger(cls, label) {
+              const b = el('button','trigger cursor-interaction ' + cls,label);
+              b.type = 'button';
+              b.setAttribute('aria-controls',detail.id);
+              b.setAttribute('aria-expanded','false');
+              b.setAttribute('aria-label',call + ' capabilities: ' + caps.map(([name]) => name).join(', '));
+              b.addEventListener('click',() => toggle(detail.hidden));
+              triggers.push(b);
+              return b;
+            }
+            if (style !== 'margin') {
+              const start = code.textContent.indexOf(call), full = code.textContent;
+              code.replaceChildren(full.slice(0,start),trigger('call',call),full.slice(start + call.length));
+            }
+            if (style !== 'underline') hint.append(trigger('label',summary));
+            else hint.append(el('span','caption',summary));
+            hint.append(docLink(call));
+            body.append(hint);
+            listing.append(detail);
+            function escape(e) {
+              if (e.key === 'Escape' && !detail.hidden) {
+                toggle(false);
+                triggers[0].focus();
+                e.stopPropagation();
+              }
+            }
+            row.addEventListener('keydown',escape);
+            detail.addEventListener('keydown',escape);
+          }
+        }
+        buttons.forEach(b => b.addEventListener('click',() => render(b.dataset.mode)));
+        render('source');
+      }
+    })();
+  </script>
+</div>

@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendorseal · Review note layouts</title>
+<style>
+  :root { color-scheme: light; --ink: #203048; --muted: #59697b; --link: #2556a1; --line: #dce2e8; --wash: #f4f7f9; --mono: ui-monospace, SFMono-Regular, Consolas, monospace; font: 15px/1.5 system-ui, sans-serif; color: var(--ink); }
+  * { box-sizing: border-box; }
+  body, h1, h2, h3, p { margin: 0; }
+  button, select { font: inherit; color: inherit; }
+  button, summary, select { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 3px; }
+  .mast { background: #203752; color: white; padding: 10px clamp(16px,4vw,60px); display: flex; align-items: baseline; gap: 18px; }
+  .mast b { font-size: 19px; letter-spacing: -.06em; }
+  .mast span { color: #d2e0eb; font-size: 13px; }
+  main { max-width: 1540px; margin: auto; padding: 24px clamp(16px,4vw,60px) 48px; }
+  h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.15; letter-spacing: -.045em; }
+  .tools { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin: 17px 0 24px; }
+  #variants { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; background: #edf1f5; border-radius: 6px; }
+  #variants button, select { border: 1px solid transparent; border-radius: 4px; background: transparent; padding: 5px 10px; font-size: 13px; }
+  #variants button[aria-pressed=true], select { background: white; border-color: #b7c3cf; }
+  #variants button[aria-pressed=true] { color: var(--link); font-weight: 650; }
+  .tools label { color: var(--muted); font-size: 13px; }
+  .reference { margin-bottom: 24px; border-block: 1px solid var(--line); padding-block: 12px 8px; }
+  .reference h2 { font-size: 17px; }
+  .reference small { color: var(--muted); font-weight: 450; margin-left: .4em; }
+  .reference .row { border-top: 1px solid var(--line); padding-block: 6px; }
+  .path { font: 600 12px/1.5 var(--mono); overflow-wrap: anywhere; margin: 8px 0 5px; }
+  #designs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 34rem),1fr)); gap: 26px 30px; align-items: start; }
+  #designs.focused { max-width: 69rem; grid-template-columns: minmax(0,1fr); }
+  .variant { min-width: 0; }
+  .variant h2 { font-size: 18px; letter-spacing: -.035em; }
+  .variant h2 span { color: var(--muted); margin-right: .4em; font-weight: 450; }
+  .reason { color: var(--muted); font-size: 13px; margin: 2px 0 12px; }
+  .note { border-block: 1px solid var(--line); padding: 9px 0 10px; }
+  .row, .notehead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  .row .excerpt { flex: 1 1 13ch; min-width: min(100%,13ch); }
+  .location, .link { padding: 0; border: 0; background: transparent; color: var(--link); text-align: left; }
+  .location { font: 600 12px/1.6 var(--mono); }
+  .location:hover, .link:hover, summary:hover { text-decoration: underline; }
+  .actions { margin-left: auto; font-size: 12px; }
+  .actions button, .ref-action { border: 1px solid #cbd4dd; background: white; border-radius: 4px; padding: 3px 8px; font-size: 12px; }
+  .ref-actions { color: var(--link); white-space: nowrap; }
+  .ref-action + .ref-action { margin-left: 4px; }
+  .excerpt, .code { color: #40536a; font: 12px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+  .comment { margin-top: 7px; font-size: 14px; line-height: 1.45; }
+  .rows { margin-top: 5px; }
+  .code-row { display: grid; grid-template-columns: 2.5ch 2.5ch 1.4ch minmax(0,1fr); align-items: baseline; gap: .55ch; font: 12px/1.6 var(--mono); padding: 1px 5px; }
+  .num, .sign { color: var(--muted); text-align: right; user-select: none; }
+  .sign { text-align: center; }
+  .add .sign { color: #17613c; } .del .sign { color: #973b47; }
+  details > summary { width: fit-content; color: var(--link); font-size: 12px; padding-block: 4px; list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary:hover, details > summary:focus-visible { text-decoration: underline; }
+  details:not([open]) .when-open, details[open] .when-closed { display: none; }
+  .numbered { border-left: 2px solid #cbd4dd; margin-top: 7px; }
+  .numbered .comment { padding: 5px 10px; }
+  .thread { border: 1px solid #cbd4dd; border-radius: 6px; overflow: hidden; padding: 0; }
+  .thread .notehead { padding: 6px 10px; background: var(--wash); }
+  .thread .rows { margin: 0; }
+  .thread .add { background: #e8f5ed; } .thread .del { background: #ffedeb; }
+  .thread .comment { padding: 8px 10px; margin: 0; border-top: 1px solid var(--line); }
+  .thread details { padding-inline: 8px; }
+  .note-first .comment { margin-top: 3px; }
+  .note-first .excerpt { margin-top: 6px; }
+  .pair { margin-top: 5px; }
+  .pair .code-row { grid-template-columns: 1.4ch minmax(0,1fr); padding-left: 0; }
+  .pair .num { display: none; }
+  .link { font-size: 12px; }
+  dialog { color: var(--ink); width: min(680px, calc(100% - 24px)); max-height: 85dvh; border: 1px solid #b7c3cf; border-radius: 7px; padding: 16px; }
+  dialog::backdrop { background: #20304855; }
+  dialog header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  dialog h2 { font: 600 14px/1.5 var(--mono); overflow-wrap: anywhere; }
+  dialog .selected { background: #e4effa; }
+  dialog .rows { margin-top: 13px; }
+  [hidden] { display: none !important; }
+  @media(max-width: 650px) {
+    main { padding-top: 18px; }
+    .tools { margin-bottom: 16px; }
+    #designs { gap: 22px; }
+    .row { display: grid; grid-template-columns: max-content minmax(0,1fr); column-gap: 9px; }
+    .row .actions, .row .ref-actions { grid-column: 1 / -1; margin: 0; }
+    .row:has(.location.long) { grid-template-columns: minmax(0,1fr); }
+  }
+</style>
+</head>
+<body>
+<header class="mast"><b>vendorseal</b><span>Findings</span></header>
+<main>
+  <h1>Review note layouts</h1>
+  <div class="tools">
+    <div id="variants" role="group" aria-label="Layouts to compare"></div>
+    <label>Example <select id="sample">
+      <option value="mixed">Removed and added lines</option>
+      <option value="single">Single removed line</option>
+      <option value="long">Long source range</option>
+    </select></label>
+  </div>
+  <section class="reference" aria-label="Existing flag layout reference">
+    <h2>Flagged for follow-up <small>1</small></h2>
+    <p class="path">cloud.google.com/go/auth/credentials/compute.go</p>
+    <div class="row"><span class="location">Base line 38</span><code class="excerpt">transport := defaultTransport()</code><span class="ref-actions"><span class="ref-action">Write note</span><span class="ref-action">Remove flag</span></span></div>
+  </section>
+  <div id="designs"></div>
+  <dialog id="file-view" aria-labelledby="file-path">
+    <header><div><h2 id="file-path">cloud.google.com/go/auth/credentials/compute.go</h2><p id="file-range"></p></div><form method="dialog"><button autofocus>Close</button></form></header>
+    <div id="file-rows" class="rows"></div>
+  </dialog>
+</main>
+<script>
+const designs = [
+  ["a", "Match the flags", "Read one line here. The location opens the selection in the file."],
+  ["b", "Flags with inline expansion", "The code stays on the flag row. A text action underneath reveals the range."],
+  ["c", "Numbered excerpt", "Read a short selection in full, with the note immediately underneath."],
+  ["d", "Diff and conversation", "Read a unified diff with a line of surrounding context and the comment attached."],
+  ["e", "Comment first", "Scan the reviewer’s words first. Open the selected code when you need it."],
+  ["f", "Before and after", "For mixed ranges, see one removed and one added line before expanding."]
+];
+const diff = [
+  [36,42,"","func roundTrip(ctx context.Context, req *http.Request) (*http.Response, error) {"],
+  [37,43,"","    req = req.WithContext(ctx)"],
+  [38,0,"−","    transport := defaultTransport()"],
+  [0,44,"+","    transport, err := credentialTransport(ctx)"],
+  [0,45,"+","    if err != nil { return nil, err }"],
+  [39,46,"","    return transport.RoundTrip(req)"],
+  [40,47,"","}"]
+];
+const source = [
+  "func (c *Cache) Token(ctx context.Context) (*Token, error) {",
+  "    c.mu.Lock()", "    defer c.mu.Unlock()", "    if c.valid() {",
+  "        return c.token, nil", "    }", "    token, err := c.refresh(ctx)",
+  "    if err != nil {", "        return nil, err", "    }",
+  "    c.token = token", "    return token, nil", "}"
+].map((s, i) => [0, 51 + i, "", s]);
+const samples = {
+  mixed: {loc:"Old 38–39 → new 44–46", all:diff, selected:diff.slice(2,6), comment:"How does this handle cancellation during token refresh?"},
+  single: {loc:"Base line 38", all:diff, selected:diff.slice(2,3), comment:"Was the default transport responsible for retrying this request?"},
+  long: {loc:"Lines 52–62", all:source, selected:source.slice(1,-1), comment:"Could a slow token refresh hold the mutex for every other caller?"}
+};
+const variants = document.querySelector("#variants"), grid = document.querySelector("#designs");
+const selector = document.querySelector("#sample"), fileView = document.querySelector("#file-view");
+let chosen = "all";
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function button(cls, text, click) {
+  const node = el("button", cls, text);
+  node.type = "button";
+  node.addEventListener("click", click);
+  return node;
+}
+function row(line) {
+  const [old, work, sign, text] = line;
+  const node = el("div", "code-row " + (sign === "+" ? "add" : sign === "−" ? "del" : ""));
+  node.append(el("span","num",old || ""), el("span","num",work || ""), el("span","sign",sign), el("code","code",text));
+  return node;
+}
+function codeRows(lines, cls = "") {
+  const group = el("div", "rows " + cls);
+  group.append(...lines.map(row));
+  return group;
+}
+function openFile(s) {
+  document.querySelector("#file-range").textContent = s.loc;
+  const lines = s.all.map(line => {
+    const r = row(line);
+    if (s.selected.includes(line)) r.classList.add("selected");
+    return r;
+  });
+  document.querySelector("#file-rows").replaceChildren(...lines);
+  fileView.showModal();
+}
+function locationLink(s) {
+  const jump = button("location" + (s.loc.length > 18 ? " long" : ""), s.loc, () => openFile(s));
+  jump.title = "Open selection in file";
+  return jump;
+}
+function actions() {
+  const group = el("div", "actions");
+  const resolve = button("", "Resolve", () => {
+    const resolved = resolve.getAttribute("aria-pressed") !== "true";
+    resolve.setAttribute("aria-pressed", String(resolved));
+    resolve.textContent = resolved ? "Reopen" : "Resolve";
+  });
+  resolve.setAttribute("aria-pressed", "false");
+  group.append(resolve);
+  return group;
+}
+function disclosure(label, closeLabel, lines, cls) {
+  const d = el("details"), summary = el("summary");
+  summary.append(el("span","when-closed",label), el("span","when-open",closeLabel));
+  d.append(summary,codeRows(lines, cls));
+  return d;
+}
+function numbered(container, lines, limit) {
+  const count = lines.length > limit ? 2 : lines.length;
+  container.append(codeRows(lines.slice(0,count)));
+  if (count < lines.length) container.append(disclosure("Show " + (lines.length - count) + " more lines", "Show fewer lines", lines.slice(count)));
+}
+function note(design, s) {
+  const n = el("article","note"), head = el("div","notehead");
+  const location = locationLink(s), prose = el("p","comment",s.comment), controls = actions();
+  const lines = s.selected, rest = lines.slice(1);
+  const lead = el("code","excerpt",lines[0][3].trimStart());
+  if (design === "a" || design === "b") {
+    head.className = "row";
+    head.append(location,lead,controls);
+    n.append(head);
+    if (design === "b" && rest.length) {
+      // The mixed preview starts at the removed line. Expansion labels every row, including that first line.
+      const d = disclosure("Show selected lines", "Hide selected lines", lines);
+      d.addEventListener("toggle", () => { lead.hidden = d.open; });
+      n.append(d);
+    }
+    n.append(prose);
+    return n;
+  }
+  head.append(location,controls);
+  n.append(head);
+  if (design === "c") {
+    const block = el("div","numbered");
+    numbered(block, lines, 4);
+    block.append(prose);
+    n.append(block);
+  } else if (design === "d") {
+    n.classList.add("thread");
+    const start = s.all.indexOf(lines[0]);
+    const context = s.all.slice(Math.max(start-1,0), start+lines.length);
+    numbered(n, context, 5);
+    n.append(prose);
+  } else if (design === "e") {
+    n.classList.add("note-first");
+    n.append(prose, rest.length ? disclosure("Show selected code", "Hide selected code", lines) : lead);
+  } else {
+    const added = lines.find(line => line[2] === "+"), removed = lines.find(line => line[2] === "−");
+    const initial = added && removed ? lines.filter(line => line === added || line === removed) : [lines[0]];
+    const preview = codeRows(initial,"pair");
+    n.append(preview);
+    if (initial.length < lines.length) {
+      const d = disclosure("Show full range", "Hide full range", lines, "pair");
+      d.addEventListener("toggle", () => { preview.hidden = d.open; });
+      n.append(d);
+    }
+    n.append(prose);
+  }
+  return n;
+}
+function render() {
+  for (const b of variants.children) b.setAttribute("aria-pressed", String(b.dataset.design === chosen));
+  grid.classList.toggle("focused", chosen !== "all");
+  grid.replaceChildren();
+  for (const [id, name, reason] of designs) {
+    if (chosen !== "all" && id !== chosen) continue;
+    const section = el("section","variant"), h = el("h2");
+    h.append(el("span","",id.toUpperCase()), name);
+    section.append(h,el("p","reason",reason),note(id,samples[selector.value]));
+    grid.append(section);
+  }
+}
+for (const [id, name] of [["all","Compare all"], ...designs]) {
+  const b = button("", id === "all" ? name : id.toUpperCase(), () => { chosen = id; render(); });
+  b.dataset.design = id;
+  b.title = name;
+  b.setAttribute("aria-label", id === "all" ? name : id.toUpperCase() + ". " + name);
+  variants.append(b);
+}
+selector.addEventListener("change", render);
+render();
+</script>
+</body>
+</html>

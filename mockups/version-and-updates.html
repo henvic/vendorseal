@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="no-referrer">
+<title>Vendorseal · Help dialog mockups</title>
+<style>
+  :root { --ink:#203048; --muted:#59697b; --line:#dce2e8; --wash:#f4f7f9; --accent:#2556a1; --mono:ui-monospace,SFMono-Regular,Consolas,monospace; color:var(--ink); background:#fff; font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  * { box-sizing:border-box; }
+  body, h1, h2, h3, p, dl, dd, fieldset { margin:0; }
+  button, select { font:inherit; color:inherit; }
+  button, select, summary { cursor:pointer; }
+  button { background:white; border:1px solid #b7c3cf; border-radius:5px; padding:.35em .8em; }
+  button:enabled:hover, select:hover { border-color:var(--accent); }
+  button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  [hidden] { display:none !important; }
+  .compare { max-width:1100px; margin:auto; padding:clamp(16px,4vw,48px); display:grid; grid-template-columns:215px minmax(0,1fr); gap:clamp(16px,3vw,34px); align-items:start; }
+  h1 { font-size:23px; letter-spacing:-.035em; line-height:1.2; }
+  .intro { margin:7px 0 23px; font-size:13px; color:var(--muted); }
+  fieldset { min-width:0; border:0; padding:0; }
+  legend, .setting { font-size:13px; font-weight:650; }
+  .variants { display:flex; flex-direction:column; gap:3px; margin-top:5px; }
+  .variants button { text-align:left; font-size:14px; border:1px solid transparent; padding:6px 9px; }
+  .variants button[aria-pressed=true] { border-color:#c8d7e8; background:#e9f1fb; color:#204e85; font-weight:600; }
+  .setting { display:block; margin-top:17px; }
+  .setting select { display:block; width:100%; min-width:0; margin-top:4px; background:white; border:1px solid #bdc9d5; border-radius:5px; padding:6px; font-size:14px; font-weight:400; }
+  .stage { position:relative; isolation:isolate; display:grid; place-items:center; min-width:0; min-height:615px; padding:60px 14px 26px; border:1px solid #c8d2dd; border-radius:7px; background:white; overflow:hidden; }
+  .back { position:absolute; inset:0; z-index:-2; }
+  .mast { display:flex; align-items:center; gap:12px; min-height:49px; padding:0 15px; color:white; background:#203752; }
+  .brand { font-size:20px; font-weight:750; letter-spacing:-.055em; }
+  .project { padding-left:12px; border-left:1px solid #64768a; color:#d5e0eb; font:12px var(--mono); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #reopen { margin-left:auto; flex:none; width:26px; height:26px; padding:0; border-radius:50%; font-weight:650; background:transparent; color:white; border-color:#b3c2d1; }
+  .workspace { padding:24px; }
+  .workspace small { color:var(--muted); font:12px var(--mono); }
+  .workspace h2 { margin:12px 0; font-size:22px; }
+  .workspace h3 { font-size:16px; }
+  .workspace p { margin:5px 0 15px; font-size:13px; color:var(--muted); }
+  .stage:has(.dialog:not([hidden]))::before { content:""; position:absolute; z-index:-1; inset:0; background:#15273d55; }
+  .dialog { width:min(390px,100%); min-width:0; padding:21px; border:1px solid #bdc9d5; border-radius:8px; background:white; box-shadow:0 12px 40px #15273d30; }
+  .dialog h2 { font-size:20px; line-height:1.35; letter-spacing:-.025em; }
+  .shortcuts { margin:12px 0 0; }
+  .shortcuts div { display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding:6px 0; border-bottom:1px solid var(--line); font-size:14px; }
+  .shortcuts dd { flex:none; font-size:12px; }
+  kbd { color:var(--ink); background:var(--wash); font:11px/1.4 var(--mono); padding:1px 4px; border:1px solid #d9e0e6; border-radius:3px; white-space:nowrap; }
+  .footer { margin-top:17px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; }
+  #close { margin-left:auto; }
+  .version-row { display:flex; flex-wrap:wrap; align-items:baseline; gap:3px 12px; }
+  .version { color:var(--muted); font:12px/1.6 var(--mono); overflow-wrap:anywhere; }
+  #check, .release { display:inline; border:0; padding:3px 0; color:var(--accent); background:transparent; font-family:inherit; font-size:12px; font-weight:600; line-height:1.5; text-decoration:none; }
+  #check:enabled:hover, .release:hover { text-decoration:underline; }
+  #check[aria-disabled=true] { color:var(--muted); cursor:progress; }
+  .subtitle .version-row { margin-top:3px; }
+  .footer-version { flex:1 1 200px; }
+  .details { margin-top:14px; }
+  summary { width:fit-content; color:var(--ink); font-size:13px; font-weight:600; }
+  .details .version-row { margin-top:9px; }
+  .build { display:grid; grid-template-columns:auto 1fr; gap:3px 12px; margin-top:7px; color:var(--muted); font-size:12px; }
+  .build dd { font-family:var(--mono); overflow-wrap:anywhere; }
+  #result:not(:empty) { font-size:12px; margin:5px 0 0; color:var(--ink); }
+  #result a { margin-left:6px; }
+  @media (max-width:720px) {
+    .compare { grid-template-columns:minmax(0,1fr); padding:14px; gap:16px; }
+    .intro { margin:4px 0 10px; }
+    .variants { flex-direction:row; flex-wrap:wrap; }
+    .variants button { text-align:center; }
+    .settings { display:flex; flex-wrap:wrap; gap:6px 12px; }
+    .setting { flex:1 1 160px; margin-top:10px; }
+    .stage { min-height:500px; padding:50px 9px 14px; }
+    .dialog { padding:16px; }
+  }
+  @media (max-width:380px) {
+    .shortcuts div { gap:8px; }
+    .shortcuts dd { max-width:42%; text-align:right; }
+    .footer-version { flex-basis:160px; }
+  }
+</style>
+</head>
+<body>
+<main class="compare">
+  <aside aria-label="Mockup controls">
+    <h1>Help dialog</h1>
+    <p class="intro">Compare layouts using sample versions and simulated GitHub responses.</p>
+    <fieldset><legend>Version placement</legend>
+      <div class="variants">
+        <button data-layout="footer" aria-pressed="true">Footer</button>
+        <button data-layout="subtitle" aria-pressed="false">Subtitle</button>
+        <button data-layout="details" aria-pressed="false">Build details</button>
+      </div>
+    </fieldset>
+    <div class="settings">
+      <label class="setting">Update option
+        <select id="mode">
+          <option value="manual">Manual check</option>
+          <option value="link">Link to GitHub releases</option>
+          <option value="none">Version only</option>
+        </select>
+      </label>
+      <label class="setting" id="example">Example
+        <select id="scenario">
+          <option value="available">Update available</option>
+          <option value="current">Already up to date</option>
+          <option value="devel">Development build</option>
+          <option value="empty">No published release</option>
+          <option value="offline">GitHub unavailable</option>
+        </select>
+      </label>
+    </div>
+  </aside>
+  <section class="stage" aria-label="Vendorseal web preview">
+    <div class="back">
+      <div class="mast"><span class="brand">vendorseal</span><span class="project">github.com/henvic/pgxtutorial</span><button id="reopen" aria-label="Open keyboard shortcuts">?</button></div>
+      <div class="workspace" aria-hidden="true"><small>HEAD → Working tree</small><h2>Findings</h2><h3>Known vulnerabilities</h3><p>No known vulnerabilities found in the project scan.</p><h3>Review notes</h3></div>
+    </div>
+    <div class="dialog" role="dialog" aria-labelledby="shortcuts-title">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <div class="subtitle" id="subtitle-slot"></div>
+      <dl class="shortcuts">
+        <div><dt>Filter files</dt><dd><kbd>/</kbd></dd></div>
+        <div><dt>Move from the filter to its results</dt><dd><kbd>↓</kbd></dd></div>
+        <div><dt>Move between modules and files</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd></div>
+        <div><dt>Open a file or toggle a module</dt><dd><kbd>Enter</kbd></dd></div>
+        <div><dt>Collapse the focused module</dt><dd><kbd>←</kbd> or <kbd>&lt;</kbd></dd></div>
+        <div><dt>Focus the review from the sidebar</dt><dd><kbd>→</kbd></dd></div>
+        <div><dt>Focus the current file or module in the sidebar</dt><dd><kbd>t</kbd></dd></div>
+        <div><dt>Switch between Files and Findings</dt><dd><kbd>n</kbd></dd></div>
+        <div><dt>Save a note while editing</dt><dd><kbd>Ctrl+Enter</kbd> / <kbd>⌘+Enter</kbd></dd></div>
+        <div><dt>Show keyboard shortcuts</dt><dd><kbd>?</kbd></dd></div>
+        <div><dt>Close this guide or leave the note editor</dt><dd><kbd>Esc</kbd></dd></div>
+      </dl>
+      <details class="details" hidden>
+        <summary>Build details</summary>
+        <div id="details-slot"></div>
+        <dl class="build"><dt>Revision</dt><dd id="revision"></dd><dt>Go version</dt><dd>go1.27.4</dd><dt>Platform</dt><dd>darwin/arm64</dd></dl>
+      </details>
+      <div class="footer">
+        <div id="footer-slot" class="footer-version">
+          <div id="version-block">
+            <div class="version-row">
+              <span class="version" id="version">vendorseal v0.4.0</span>
+              <button id="check">Check for updates</button>
+              <a class="release" id="link" href="https://github.com/henvic/vendorseal/releases" target="_blank" rel="noopener noreferrer" hidden>GitHub releases ↗</a>
+            </div>
+            <p id="result" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+        <button id="close">Close</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(() => {
+  const byID = id => document.getElementById(id);
+  const dialog = document.querySelector(".dialog"), details = document.querySelector(".details");
+  const layouts = document.querySelectorAll("[data-layout]");
+  const mode = byID("mode"), scenario = byID("scenario"), result = byID("result"), check = byID("check");
+  const reopen = byID("reopen"), close = byID("close"), link = byID("link");
+  const latest = "v0.4.1";
+  let pending;
+  function show(open) {
+    dialog.hidden = !open;
+    reopen.disabled = open;
+    if (open) close.focus({preventScroll:true});
+    else reopen.focus({preventScroll:true});
+  }
+  function place(layout) {
+    for (const button of layouts) button.setAttribute("aria-pressed", String(button.dataset.layout === layout));
+    details.hidden = layout !== "details";
+    details.open = layout === "details";
+    byID("footer-slot").hidden = layout !== "footer";
+    byID(layout + "-slot").append(byID("version-block"));
+  }
+  function reset() {
+    clearTimeout(pending);
+    pending = undefined;
+    result.replaceChildren();
+    check.textContent = "Check for updates";
+    check.removeAttribute("aria-disabled");
+    check.hidden = mode.value !== "manual";
+    link.hidden = mode.value !== "link";
+    byID("example").hidden = mode.value !== "manual";
+    const example = mode.value === "manual" ? scenario.value : "available";
+    const installed = example === "devel" || example === "empty" ? "(devel)" : example === "current" ? latest : "v0.4.0";
+    byID("version").textContent = "vendorseal " + installed;
+    byID("revision").textContent = installed === "(devel)" ? "a7e2b61 · modified" : installed === latest ? "2c813af" : "9f1b6ec";
+  }
+  function checkRelease() {
+    if (pending !== undefined) return;
+    check.setAttribute("aria-disabled","true");
+    check.textContent = "Checking…";
+    result.textContent = "Checking GitHub Releases…";
+    pending = setTimeout(() => {
+      pending = undefined;
+      check.removeAttribute("aria-disabled");
+      const state = scenario.value;
+      check.textContent = state === "offline" ? "Try again" : "Check again";
+      const messages = {
+        available: latest + " is available.",
+        current: "You’re on the latest release.",
+        devel: "Latest published release: " + latest + ".",
+        empty: "No stable release has been published yet.",
+        offline: "Couldn’t reach GitHub."
+      };
+      result.textContent = messages[state];
+      if (state === "available" || state === "devel") {
+        const releases = document.createElement("a");
+        releases.className = "release";
+        releases.href = link.href;
+        releases.rel = link.rel;
+        releases.target = link.target;
+        releases.textContent = "GitHub releases ↗";
+        result.append(" ", releases);
+      }
+    }, 350);
+  }
+  for (const button of layouts) button.addEventListener("click", () => { place(button.dataset.layout); if (dialog.hidden) show(true); });
+  for (const select of [mode, scenario]) select.addEventListener("change", () => { reset(); if (dialog.hidden) show(true); });
+  check.addEventListener("click", checkRelease);
+  reopen.addEventListener("click", () => show(true));
+  close.addEventListener("click", () => show(false));
+  document.addEventListener("keydown", event => {
+    if (event.key === "Escape" && !dialog.hidden && !event.target.matches("select")) { event.preventDefault(); show(false); }
+    if (event.key === "?" && dialog.hidden) { event.preventDefault(); show(true); }
+  });
+  reopen.disabled = true;
+  reset();
+})();
+</script>
+</body>
+</html>

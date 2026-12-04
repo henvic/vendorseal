@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Findings redesign mockups · Vendorseal</title>
+<style>
+:root {
+  --ink: #203048;
+  --muted: #59697b;
+  --subtle: #78889a;
+  --line: #dce2e8;
+  --line-strong: #c8d2dc;
+  --wash: #f4f7f9;
+  --code-bg: #f8fafc;
+  --accent: #2556a1;
+  --tint: #e5effb;
+  --gold: #a67614;
+  --gold-bar: #cf9929;
+  --gold-bg: #fffcf2;
+  --ai-bar: #5b7fa6;
+  --ai-bg: #f3f7fc;
+  --add-bg: #e8f5ed;
+  --add-gutter: #daf0e2;
+  --add-ink: #17613c;
+  --del-bg: #ffedeb;
+  --del-gutter: #fce0dd;
+  --del-ink: #973b47;
+  --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 15px/1.5 "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: #e6ecf2;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* Mockup lab bar */
+.lab {
+  position: sticky; top: 0; z-index: 40;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding: 10px 18px;
+  background: #142336; color: #e8f0f7;
+  border-bottom: 1px solid #2b425c;
+  font-size: 13px;
+}
+.lab-title { font-weight: 700; letter-spacing: -.02em; margin-right: 4px; }
+.lab-tabs {
+  display: inline-flex; background: #0e1927; border: 1px solid #2c435e;
+  border-radius: 7px; padding: 2px; gap: 2px;
+}
+.lab-tabs button {
+  border: 0; background: transparent; color: #b7c8db;
+  padding: 5px 11px; border-radius: 5px; font-weight: 600; font-size: 12px;
+}
+.lab-tabs button[aria-pressed="true"] { background: #2d5c9a; color: #fff; }
+.lab-tabs button:hover:not([aria-pressed="true"]) { color: #fff; background: #1d3149; }
+.lab-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; }
+.lab-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #c7d6e6; cursor: pointer; }
+.lab-toggle input { margin: 0; accent-color: #6ea8fe; }
+.lab-note {
+  width: 100%; padding: 8px 18px;
+  background: #eef4fa; border-bottom: 1px solid #d4dfeb;
+  color: #314862; font-size: 13px;
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+}
+.lab-note strong { color: #19314d; }
+
+/* Frame simulating browser viewport */
+.viewport {
+  margin: 0 auto;
+  background: white;
+  min-height: calc(100vh - 90px);
+  transition: max-width .2s ease;
+}
+.viewport.medium {
+  max-width: 1280px;
+  box-shadow: 0 0 0 1px #c7d3df, 0 10px 30px #1423361f;
+  margin-block: 14px;
+}
+
+/* App chrome (faithful to Vendorseal) */
+.mast {
+  min-height: 56px; display: flex; align-items: center; gap: 1.25rem;
+  padding: 0 24px; background: #203752; color: white;
+}
+.brand { font-weight: 750; font-size: 21px; letter-spacing: -.05em; display: flex; align-items: center; gap: 8px; }
+.seal-dot {
+  width: 24px; height: 24px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #dbe9f8, #7fa3c9);
+  border: 2px solid #b8d3ef; display: inline-block;
+}
+.project {
+  border-left: 1px solid #617285; padding-left: 1.1rem;
+  font: 13px/1.4 var(--mono); color: #e2eaf1;
+}
+.project span { font-family: system-ui, sans-serif; color: #c3d1df; }
+.primary { margin-left: auto; display: flex; align-self: stretch; gap: 6px; }
+.primary button {
+  border: 0; background: transparent; color: #d5e0eb;
+  border-bottom: 3px solid transparent; padding: 3px 12px 0; font-weight: 600; font-size: 14px;
+}
+.primary button[aria-current="page"] { border-color: #a7cef6; color: white; }
+.pill-count {
+  display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 1em;
+  background: #425b76; color: white; font-size: 12px; line-height: 1.5;
+}
+.help-btn { width: 22px; height: 22px; border: 1px solid currentColor; border-radius: 50%; display: inline-grid; place-items: center; font: 600 12px var(--mono); }
+
+.workspace { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 146px); }
+aside { background: var(--wash); border-right: 1px solid var(--line); padding-bottom: 24px; }
+.side-head { padding: 20px 18px 10px; }
+.side-head h2 { margin: 0; font-size: 15px; font-weight: 670; }
+.side-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.side-switch {
+  display: inline-flex; margin: 0 18px 12px; background: #edf1f5;
+  border: 1px solid #d3dce5; border-radius: 6px; padding: 2px;
+}
+.side-switch span { padding: 3px 9px; font-size: 12px; font-weight: 600; color: var(--muted); border-radius: 4px; }
+.side-switch span.on { background: white; color: var(--ink); border: 1px solid #c8d3dd; }
+.side-search {
+  margin: 0 18px 14px; padding: 6px 10px; background: white;
+  border: 1px solid #cbd4dd; border-radius: 5px; font-size: 12px; color: var(--subtle);
+  display: flex; justify-content: space-between;
+}
+.tree-mod { border-top: 1px solid var(--line); padding: 9px 16px; font: 600 12px/1.4 var(--mono); }
+.tree-mod small { color: var(--muted); font-weight: 500; margin-left: 4px; }
+.tree-file {
+  display: flex; align-items: center; gap: 8px; padding: 5px 14px 5px 16px;
+  font: 12px/1.45 var(--mono); color: var(--ink);
+}
+.tree-file .chk { width: 13px; height: 13px; border: 1.5px solid #8a99a8; border-radius: 3px; flex: none; }
+.tree-file .chk.done { background: #4a6279; border-color: #4a6279; position: relative; }
+.tree-file .chk.done::after {
+  content: ""; position: absolute; left: 3px; top: 1px; width: 4px; height: 7px;
+  border: solid white; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+}
+.tree-file .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-file .m { font-size: 11px; font-weight: 600; color: #916523; }
+.tree-file .a { font-size: 11px; font-weight: 600; color: #277447; }
+
+/* Main pane */
+main { min-width: 0; padding: 24px clamp(18px, 2.5vw, 40px) 48px; }
+.main-inner { max-inline-size: 74rem; }
+.main-inner.centered { margin-inline: auto; }
+.comparison {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  color: #526177; font: 12px var(--mono); margin-bottom: 12px;
+}
+.comparison small { margin-left: auto; font-family: system-ui, sans-serif; color: var(--muted); }
+.page-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-bottom: 16px; }
+.page-head h1 { margin: 0; font-size: 26px; font-weight: 700; letter-spacing: -.035em; }
+
+/* Vuln strip variants */
+.vuln-old {
+  display: flex; align-items: center; gap: 8px;
+  border-block: 1px solid var(--line); padding: 11px 2px; margin-bottom: 20px;
+  font-size: 16px; font-weight: 650;
+}
+.vuln-old .badge { margin-left: auto; background: #e4eaf0; color: #364c63; font-size: 12px; padding: 1px 8px; border-radius: 1em; }
+.vuln-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 4px 10px; border-radius: 99px;
+  background: #edf5f0; border: 1px solid #cce3d5; color: #225a3c;
+  font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.vuln-pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #2c8252; }
+.vuln-pill:hover { border-color: #9ec8ae; }
+
+/* Review notes heading & controls */
+.section-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.section-bar h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.stat { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.btn-ai {
+  background: white; border: 1px solid #b7c3cf; border-radius: 5px;
+  padding: 4px 10px; font-size: 12px; font-weight: 600; color: var(--accent);
+}
+.btn-ai:hover { border-color: var(--accent); background: #f6f9fe; }
+
+.toolbar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-bottom: 20px;
+}
+.switch {
+  display: inline-flex; align-items: center; background: #edf1f5;
+  border-radius: 6px; border: 1px solid #d3dce5; padding: 2px; height: 32px;
+}
+.switch button {
+  border: 1px solid transparent; border-radius: 4px; background: transparent;
+  color: var(--muted); padding: 3px 10px; font-weight: 600; font-size: 12px; height: 26px;
+}
+.switch button[aria-pressed="true"] {
+  background: white; color: var(--ink); border-color: #c8d3dd;
+  box-shadow: 0 1px 2px #172c4412;
+}
+.switch button:disabled { opacity: .45; cursor: default; }
+.select-btn {
+  display: inline-flex; align-items: center; gap: 7px; height: 32px;
+  padding: 0 10px; background: white; border: 1px solid #c8d3dd; border-radius: 6px;
+  font-size: 12px; font-weight: 600; color: var(--ink);
+}
+.select-btn::after {
+  content: ""; width: 5px; height: 5px; border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0; transform: translateY(-1px) rotate(45deg);
+}
+.chip-toggle {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px;
+  padding: 0 10px; border-radius: 6px; border: 1px solid #d3dce5;
+  background: white; color: var(--muted); font-size: 12px; font-weight: 550; cursor: pointer;
+}
+.chip-toggle input { margin: 0; accent-color: var(--accent); }
+.chip-toggle:has(input:checked) { border-color: #9bb8dc; background: #f0f6fd; color: var(--accent); }
+.toolbar-right { margin-left: auto; display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+
+/* Shared helper styles */
+.dir { color: #5e6f82; font-weight: 450; }
+.doc-link {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 4px;
+  background: #edf2f7; color: var(--accent); font: 600 12px/1 system-ui; text-decoration: none;
+  margin-left: 6px; vertical-align: -1px;
+}
+.doc-link:hover { background: var(--tint); }
+.badge-ai {
+  display: inline-block; background: #dce8f5; color: #2b4a6e;
+  padding: 1px 6px; border-radius: 4px; font: 600 11px/1.45 var(--mono);
+}
+.badge-view {
+  display: inline-block; background: #edf1f5; color: #4c5f73;
+  padding: 1px 6px; border-radius: 4px; font: 600 11px/1.45 system-ui, sans-serif;
+}
+.blank-txt { font-style: italic; color: #8796a7; font-size: 11px; }
+.pennant {
+  position: relative; display: inline-block; width: 14px; height: 16px; color: #a66d11; flex: none;
+}
+.pennant::before, .pennant::after { content: ""; position: absolute; top: 2px; background: currentColor; }
+.pennant::before { width: 1.5px; height: 12px; left: 2px; }
+.pennant::after { width: 9px; height: 8px; left: 3px; clip-path: polygon(0 0, 100% 26%, 0 100%); }
+
+.btn-ghost {
+  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  padding: 3px 8px; font-size: 12px; font-weight: 600; color: var(--muted);
+}
+.btn-ghost:hover { background: #edf2f7; border-color: #d3dde7; color: var(--ink); }
+.btn-ghost.primary-act { color: var(--accent); }
+.btn-ghost.primary-act:hover { background: #e8f1fc; border-color: #bdd4f2; color: #194484; }
+.btn-ghost.resolved { color: #20623e; background: #e7f5ed; border-color: #b7dec7; }
+.btn-more {
+  background: transparent; border: 1px solid transparent; border-radius: 5px;
+  padding: 2px 7px; font-size: 15px; line-height: 1; color: var(--muted);
+}
+.btn-more:hover { background: #edf2f7; border-color: #d3dde7; color: var(--ink); }
+
+.code-text {
+  font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
+  tab-size: 4; color: #24364d;
+}
+.raw-indent .code-text { tab-size: 8; }
+
+/* =========================================================================
+   CURRENT (BEFORE) — faithful reproduction of current screenshot for A/B
+   ========================================================================= */
+.mode-current .file-h3 { padding: 18px 0 4px; margin: 0; font: 600 13px var(--mono); }
+.mode-current .finding-diff {
+  display: grid; grid-template-columns: max-content max-content 1ch minmax(0, 1fr) max-content;
+  column-gap: 5px;
+}
+.mode-current .finding-diff > * { grid-column: 1 / -1; min-width: 0; }
+.mode-current .fc, .mode-current .fr, .mode-current .fn { display: grid; grid-template-columns: subgrid; }
+.mode-current .fc { padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--muted); font: 11px/1.5 system-ui; }
+.mode-current .fr { align-items: baseline; padding: 2px 0; font: 12px/1.65 var(--mono); }
+.mode-current .fr.add { background: var(--add-bg); }
+.mode-current .fr.del { background: var(--del-bg); }
+.mode-current .fr .old, .mode-current .fr .new { text-align: end; color: var(--muted); white-space: nowrap; }
+.mode-current .fr .old { padding-left: 5px; }
+.mode-current .fr .mark { text-align: center; }
+.mode-current .fr.add .mark { color: var(--add-ink); }
+.mode-current .fr.del .mark { color: var(--del-ink); }
+.mode-current .fr .code-text { grid-column: 4 / -1; tab-size: 8; font-size: 12px; color: #40536a; }
+.mode-current .fr.has-flag .code-text { grid-column: 4 / 5; }
+.mode-current .fr .flag-tools { grid-column: 5; display: inline-flex; align-items: center; gap: 6px; font: 600 12px system-ui; color: var(--accent); }
+.mode-current .fgap { height: 9px; margin-top: 5px; border-top: 1px dashed var(--line); }
+.mode-current .fsec { margin: 6px 0 2px; font: 12px system-ui; color: var(--muted); }
+.mode-current .fmore { grid-column: 4 / -1; justify-self: start; padding: 4px 10px; border: 0; background: transparent; color: var(--accent); font-size: 12px; font-weight: 550; }
+.mode-current .fn { align-items: start; padding: 5px 0 8px; }
+.mode-current .fmsg { grid-column: 4; margin-left: -8px; border-left: 2px solid #ceaa53; padding-left: 6px; max-inline-size: 85ch; }
+.mode-current .fn.ai .fmsg { border-left-color: #6984a3; }
+.mode-current .fmsg .rng { font: 600 12px var(--mono); color: #654800; margin-right: 6px; }
+.mode-current .fn.ai .fmsg .rng { color: #355575; }
+.mode-current .fmsg p { margin: 0; font-size: 14.5px; }
+.mode-current .fn .act { grid-column: 5; justify-self: end; }
+
+/* =========================================================================
+   OPTION A: FRAMED FILE CARDS (GitHub-diff inspired)
+   ========================================================================= */
+.mode-a .file-card {
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  background: white; overflow: hidden; margin-bottom: 18px;
+  box-shadow: 0 1px 2px #172c440a;
+}
+.mode-a .file-card-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 9px 14px; background: var(--wash);
+  border-bottom: 1px solid var(--line);
+}
+.mode-a .file-card-path {
+  font: 600 13px/1.4 var(--mono); color: var(--ink); text-decoration: none;
+}
+.mode-a .file-card-path:hover { text-decoration: underline; }
+.mode-a .file-card-meta {
+  margin-left: auto; font-size: 12px; color: var(--muted);
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.mode-a .sub-band {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 14px; background: #f2f5f8;
+  border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+  font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #54667a;
+}
+.mode-a .hunk-sep {
+  display: flex; align-items: center; gap: 8px;
+  height: 20px; padding: 0 14px;
+  background: #f5f7fa;
+  border-top: 1px solid #e4eaf0; border-bottom: 1px solid #e4eaf0;
+  color: #8a99a9; font: 600 12px/1 var(--mono);
+  user-select: none;
+}
+.mode-a .code-row {
+  display: grid; grid-template-columns: 42px 42px 22px minmax(0, 1fr) auto;
+  align-items: baseline; background: #fbfcfd;
+}
+.mode-a .code-row.single-gutter {
+  grid-template-columns: 52px 14px minmax(0, 1fr) auto;
+}
+.mode-a .code-row.add { background: var(--add-bg); }
+.mode-a .code-row.del { background: var(--del-bg); }
+.mode-a .code-row.flagged {
+  background: #fffdf4;
+  box-shadow: inset 3px 0 var(--gold-bar);
+}
+.mode-a .ln {
+  padding: 3px 8px 3px 4px; text-align: right;
+  font: 12px/1.6 var(--mono); color: #6a7a8c; user-select: none;
+  border: 0; background: transparent;
+}
+.mode-a .ln:hover { color: var(--accent); text-decoration: underline; }
+.mode-a .ln.edge { border-right: 1px solid #e3e9ef; }
+.mode-a .code-row.add .ln { background: #dff2e6; color: #2b6947; }
+.mode-a .code-row.del .ln { background: #fbe1de; color: #8c3a44; }
+.mode-a .code-row.flagged .ln.first { display: inline-flex; align-items: center; justify-content: space-between; padding-left: 8px; }
+.mode-a .sign {
+  text-align: center; font: 600 12px/1.6 var(--mono); user-select: none; color: transparent;
+}
+.mode-a .code-row.add .sign { color: var(--add-ink); }
+.mode-a .code-row.del .sign { color: var(--del-ink); }
+.mode-a .code-cell { padding: 3px 12px 3px 4px; min-width: 0; }
+.mode-a .flag-acts {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 10px 2px 4px; align-self: center;
+}
+.mode-a .expand-strip {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 110px;
+  background: #f4f7fa; border-top: 1px dashed #d7e0e9;
+  font-size: 12px;
+}
+.mode-a .expand-strip.single { padding-left: 70px; }
+.mode-a .expand-btn {
+  border: 0; background: transparent; padding: 1px 0;
+  color: var(--accent); font-size: 12px; font-weight: 600;
+}
+.mode-a .expand-btn:hover { text-decoration: underline; }
+
+/* Anchored note block inside File Card */
+.mode-a .note-wrap {
+  padding: 10px 14px 12px;
+  background: white;
+  border-top: 1px solid #e3e9ef;
+}
+.mode-a .note-box {
+  border: 1px solid #e7d9b5; border-left: 3px solid var(--gold-bar);
+  border-radius: 6px; background: var(--gold-bg);
+  padding: 8px 12px 10px;
+}
+.mode-a .note-box.ai {
+  border-color: #ccdaea; border-left-color: var(--ai-bar);
+  background: var(--ai-bg);
+}
+.mode-a .note-box.is-resolved { opacity: .62; }
+.mode-a .note-top {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.mode-a .note-ref {
+  font: 600 12px/1.4 var(--mono); color: #75530c;
+  background: transparent; border: 0; padding: 0;
+}
+.mode-a .note-box.ai .note-ref { color: #2d4d70; }
+.mode-a .note-ref:hover { text-decoration: underline; }
+.mode-a .note-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+.mode-a .note-body { margin: 0; font-size: 14px; line-height: 1.52; max-inline-size: 80ch; color: var(--ink); }
+
+/* =========================================================================
+   OPTION B: INDIVIDUAL FINDING CARDS (Atomic snippet + annotation units)
+   ========================================================================= */
+.mode-b .file-group { margin-bottom: 26px; }
+.mode-b .file-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 0 2px 8px; margin-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+}
+.mode-b .file-path { font: 650 13.5px/1.4 var(--mono); color: var(--ink); text-decoration: none; }
+.mode-b .file-path:hover { text-decoration: underline; }
+.mode-b .file-count { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+.mode-b .cards-stack { display: grid; gap: 10px; }
+.mode-b .finding-card {
+  border: 1px solid var(--line-strong); border-radius: 8px;
+  background: white; overflow: hidden;
+  box-shadow: 0 1px 2px #172c4408;
+}
+.mode-b .finding-card.is-resolved { opacity: .6; }
+.mode-b .card-head {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 12px; background: #f8fafc; border-bottom: 1px solid #e6ecf2;
+  font-size: 12px;
+}
+.mode-b .card-head.human { border-left: 3px solid var(--gold-bar); }
+.mode-b .card-head.ai { border-left: 3px solid var(--ai-bar); background: #f4f8fd; }
+.mode-b .card-head.flag-head { border-left: 3px solid var(--gold-bar); background: #fffdf5; }
+.mode-b .loc-btn {
+  border: 0; background: transparent; padding: 0;
+  font: 600 12px/1.4 var(--mono); color: var(--ink);
+}
+.mode-b .loc-btn:hover { color: var(--accent); text-decoration: underline; }
+.mode-b .card-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+
+.mode-b .snippet { background: #fbfcfd; border-bottom: 1px solid #e8eef4; }
+.mode-b .snip-row {
+  display: grid; grid-template-columns: 44px 44px 20px minmax(0, 1fr);
+  align-items: baseline;
+}
+.mode-b .snip-row.single { grid-template-columns: 50px 14px minmax(0, 1fr); }
+.mode-b .snip-row.add { background: var(--add-bg); }
+.mode-b .snip-row.del { background: var(--del-bg); }
+.mode-b .snip-ln {
+  padding: 3px 8px 3px 4px; text-align: right;
+  font: 12px/1.6 var(--mono); color: #6c7c8e; user-select: none;
+}
+.mode-b .snip-ln.edge { border-right: 1px solid #e3e9ef; }
+.mode-b .snip-row.add .snip-ln { background: #dff2e6; color: #2b6947; }
+.mode-b .snip-row.del .snip-ln { background: #fbe1de; color: #8c3a44; }
+.mode-b .snip-sign { text-align: center; font: 600 12px/1.6 var(--mono); user-select: none; color: transparent; }
+.mode-b .snip-row.add .snip-sign { color: var(--add-ink); }
+.mode-b .snip-row.del .snip-sign { color: var(--del-ink); }
+.mode-b .snip-code { padding: 3px 12px 3px 4px; min-width: 0; }
+.mode-b .snip-more {
+  display: block; width: 100%; text-align: left;
+  padding: 5px 12px 5px 112px; border: 0; border-top: 1px dashed #dce4ec;
+  background: #f5f8fb; color: var(--accent); font-size: 12px; font-weight: 600;
+}
+.mode-b .snip-more.single { padding-left: 68px; }
+.mode-b .snip-more:hover { background: #edf3fa; }
+
+.mode-b .card-body { padding: 10px 14px 12px; }
+.mode-b .card-body p { margin: 0; font-size: 14.5px; line-height: 1.55; max-inline-size: 80ch; }
+
+/* Flagged compact card in Option B */
+.mode-b .flag-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  border: 1px solid #e6d7b0; border-left: 3px solid var(--gold-bar);
+  border-radius: 8px; background: #fffdf6; padding: 6px 10px 6px 12px;
+}
+.mode-b .flag-left { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.mode-b .flag-loc { font: 600 12px/1.5 var(--mono); color: #7a550e; white-space: nowrap; }
+
+/* =========================================================================
+   OPTION C: COMPACT EDITORIAL STREAM (Minimal borders, actions near text)
+   ========================================================================= */
+.mode-c .file-sec { margin-bottom: 30px; }
+.mode-c .file-sec-head {
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+  padding-bottom: 6px; margin-bottom: 12px;
+  border-bottom: 1.5px solid #d5dfe8;
+}
+.mode-c .file-sec-path { font: 680 14px/1.4 var(--mono); color: var(--ink); text-decoration: none; }
+.mode-c .file-sec-path:hover { text-decoration: underline; }
+.mode-c .file-sec-meta { margin-left: auto; font-size: 12px; color: var(--muted); }
+
+.mode-c .entry { margin-bottom: 16px; }
+.mode-c .entry.is-resolved { opacity: .58; }
+.mode-c .inset-code {
+  border: 1px solid #e0e7ee; border-radius: 6px; overflow: hidden;
+  background: #f9fbfd;
+}
+.mode-c .c-row {
+  display: grid; grid-template-columns: 42px 42px 18px minmax(0, 1fr);
+  align-items: baseline;
+}
+.mode-c .c-row.single { grid-template-columns: 48px 12px minmax(0, 1fr); }
+.mode-c .c-row.add { background: var(--add-bg); }
+.mode-c .c-row.del { background: var(--del-bg); }
+.mode-c .c-ln {
+  padding: 2px 7px 2px 4px; text-align: right;
+  font: 12px/1.6 var(--mono); color: #6c7c8e; user-select: none;
+}
+.mode-c .c-ln.edge { border-right: 1px solid #e3e9ef; }
+.mode-c .c-sign { text-align: center; font: 600 12px/1.6 var(--mono); color: transparent; }
+.mode-c .c-row.add .c-sign { color: var(--add-ink); }
+.mode-c .c-row.del .c-sign { color: var(--del-ink); }
+.mode-c .c-code { padding: 2px 10px 2px 4px; min-width: 0; }
+.mode-c .c-more {
+  display: block; width: 100%; text-align: left;
+  padding: 3px 10px 4px 106px; border: 0; border-top: 1px solid #e7edf3;
+  background: #f3f6f9; color: var(--accent); font-size: 12px; font-weight: 600;
+}
+.mode-c .c-more.single { padding-left: 64px; }
+.mode-c .c-more:hover { text-decoration: underline; }
+
+.mode-c .note-thread-c {
+  margin: 7px 0 0 12px;
+  padding: 2px 0 2px 12px;
+  border-left: 3px solid var(--gold-bar);
+  max-inline-size: 76ch;
+}
+.mode-c .note-thread-c.ai { border-left-color: var(--ai-bar); }
+.mode-c .note-c-meta {
+  display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+  margin-bottom: 2px;
+}
+.mode-c .note-c-ref { font: 600 12px/1.4 var(--mono); color: #75530c; }
+.mode-c .note-thread-c.ai .note-c-ref { color: #2f5074; }
+.mode-c .note-c-acts { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; }
+.mode-c .note-thread-c p { margin: 0; font-size: 14.5px; line-height: 1.52; }
+
+.mode-c .flag-strip {
+  display: flex; align-items: center; gap: 10px;
+  padding: 5px 10px 5px 10px; margin-bottom: 8px;
+  border: 1px solid #ebddb8; border-left: 3px solid var(--gold-bar);
+  border-radius: 6px; background: #fffdf5;
+}
+.mode-c .flag-strip .f-ln { font: 600 12px/1.5 var(--mono); color: #7a550e; white-space: nowrap; }
+.mode-c .flag-strip .code-text { flex: 1; min-width: 0; }
+.mode-c .flag-strip .f-acts { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: 1fr; }
+  aside { display: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="lab" role="region" aria-label="Mockup controls">
+  <span class="lab-title">Findings Mockups</span>
+  <div class="lab-tabs" role="group" aria-label="Layout variant">
+    <button type="button" data-mode="current" aria-pressed="false">Current (Before)</button>
+    <button type="button" data-mode="a" aria-pressed="true">A · Framed File Cards</button>
+    <button type="button" data-mode="b" aria-pressed="false">B · Individual Finding Cards</button>
+    <button type="button" data-mode="c" aria-pressed="false">C · Compact Editorial Stream</button>
+  </div>
+  <div class="lab-options">
+    <label class="lab-toggle"><input type="checkbox" id="opt-medium"> Medium viewport (1280px)</label>
+    <label class="lab-toggle"><input type="checkbox" id="opt-center" checked> Center wide column</label>
+    <label class="lab-toggle"><input type="checkbox" id="opt-dedent" checked> Dedent snippets (tab=4)</label>
+  </div>
+</div>
+
+<div class="lab-note" id="lab-note"></div>
+
+<div class="viewport" id="viewport">
+  <header class="mast">
+    <div class="brand"><span class="seal-dot" aria-hidden="true"></span> vendorseal</div>
+    <div class="project">github.com/henvic/pgxtutorial <span>· Module dependencies</span></div>
+    <nav class="primary" aria-label="Primary">
+      <button type="button">Files</button>
+      <button type="button" aria-current="page">Findings <span class="pill-count">57</span></button>
+      <button type="button" aria-label="Help"><span class="help-btn">?</span></button>
+    </nav>
+  </header>
+
+  <div class="workspace">
+    <aside aria-label="Dependency files">
+      <div class="side-head">
+        <h2>Dependency files</h2>
+        <p>16 of 1,088 changed files reviewed</p>
+      </div>
+      <div class="side-switch">
+        <span class="on">Changed 1088</span>
+        <span>All files 2959</span>
+      </div>
+      <div class="side-search"><span>Filter files…</span><span>/</span></div>
+      <div class="tree-mod">▾ cloud.google.com/go/auth <small>31</small></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">CHANGES.md</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">auth.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">credentials/compute.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">credentials/detect.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">credentials/filetypes.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">credentials/idtoken/cache.go</span><span class="a">A</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">credentials/idtoken/compute.go</span><span class="a">A</span></div>
+      <div class="tree-file"><span class="chk"></span><span class="name">credentials/idtoken/file.go</span><span class="a">A</span></div>
+      <div class="tree-file"><span class="chk done"></span><span class="name">credentials/impersonate/doc.go</span><span class="a">A</span></div>
+      <div class="tree-file"><span class="chk done"></span><span class="name">grpctransport/directpath.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk done"></span><span class="name">httptransport/httptransport.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk done"></span><span class="name">internal/credsfile/credsfile.go</span><span class="m">M</span></div>
+      <div class="tree-file"><span class="chk done"></span><span class="name">internal/jwt/jwt.go</span><span class="m">M</span></div>
+      <div class="tree-mod">▸ cloud.google.com/go/compute/metadata <small>6</small></div>
+      <div class="tree-mod">▸ github.com/cenkalti/backoff/v5 <small>10</small></div>
+      <div class="tree-mod">▸ github.com/cespare/xxhash/v2 <small>10</small></div>
+      <div class="tree-mod">▸ github.com/exaring/otelpgx <small>7</small></div>
+    </aside>
+
+    <main>
+      <div class="main-inner centered" id="main-inner"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+const FILES = [
+  {
+    dir: "cloud.google.com/go/auth/credentials/",
+    name: "compute.go",
+    items: [
+      {
+        type: "note", id: "n1", view: "diff", range: "Base line 100", singleLine: true,
+        lines: [{ old: 100, new: "", kind: "del", raw: "\t\t}, nil", dedent: "}, nil" }],
+        comment: "removed"
+      },
+      {
+        type: "note", id: "n2", view: "diff", range: "Line 100", singleLine: true,
+        lines: [{ old: "", new: 100, kind: "add", raw: "\t\t}", dedent: "}" }],
+        comment: "added"
+      },
+      {
+        type: "note", id: "n3", view: "full", range: "Lines 78–86", singleLine: false,
+        more: 7,
+        lines: [
+          { old: "", new: 78, kind: "ctx", raw: "\t\t\t\tv.Set(\"binding-enforcement\", \"on\")", dedent: "\tv.Set(\"binding-enforcement\", \"on\")" },
+          { old: "", new: 79, kind: "ctx", raw: "\t\t\tcase ALTSHardBinding:", dedent: "case ALTSHardBinding:" }
+        ],
+        extraLines: [
+          { old: "", new: 80, kind: "ctx", raw: "\t\t\t\tv.Set(\"binding-enforcement\", \"hard\")", dedent: "\tv.Set(\"binding-enforcement\", \"hard\")" },
+          { old: "", new: 81, kind: "ctx", raw: "\t\t\tdefault:", dedent: "default:" },
+          { old: "", new: 82, kind: "ctx", raw: "\t\t\t\treturn nil, fmt.Errorf(\"unknown binding: %v\", opts.Binding)", dedent: "\treturn nil, fmt.Errorf(\"unknown binding: %v\", opts.Binding)" }
+        ],
+        comment: "x"
+      }
+    ]
+  },
+  {
+    dir: "cloud.google.com/go/auth/credentials/",
+    name: "detect.go",
+    items: [
+      {
+        type: "note", id: "n4", view: "diff", range: "Line 67", singleLine: true,
+        lines: [{ old: "", new: 67, kind: "add", raw: "\t\t// IMPORTANT:", dedent: "// IMPORTANT:" }],
+        comment: "This looks suspicious."
+      }
+    ]
+  },
+  {
+    dir: "cloud.google.com/go/auth/credentials/",
+    name: "filetypes.go",
+    items: [
+      {
+        type: "note", id: "n5", view: "diff", range: "Line 30", singleLine: true,
+        lines: [{ old: 29, new: 30, kind: "ctx", raw: "", dedent: "", blank: true }],
+        comment: "bla bla bla..."
+      },
+      {
+        type: "flag", id: "f1", view: "diff",
+        line: { old: 30, new: 33, kind: "ctx", raw: "func fileCredentials(b []byte, opts *DetectOptions) (*auth.Credentials, error) {", dedent: "func fileCredentials(b []byte, opts *DetectOptions) (*auth.Credentials, error) {" }
+      },
+      {
+        type: "flag", id: "f2", view: "diff",
+        line: { old: 33, new: 36, kind: "ctx", raw: "\t\treturn nil, err", dedent: "return nil, err" }
+      },
+      {
+        type: "flag", id: "f3", view: "diff",
+        line: { old: 36, new: 42, kind: "ctx", raw: "\tvar projectID, universeDomain string", dedent: "var projectID, universeDomain string" }
+      },
+      {
+        type: "note", id: "n6", view: "diff", range: "Base line 38", singleLine: true,
+        lines: [{ old: 38, new: "", kind: "del", raw: "\t\tswitch fileType {", dedent: "switch fileType {" }],
+        comment: "removed"
+      },
+      {
+        type: "note", id: "n7", view: "diff", range: "Lines 157–170", singleLine: false,
+        tool: "Codex", more: 12,
+        lines: [
+          { old: "", new: 157, kind: "add", raw: "\t\ttp, err := auth.New2LOTokenProvider(opts2LO)", dedent: "tp, err := auth.New2LOTokenProvider(opts2LO)" },
+          { old: "", new: 158, kind: "add", raw: "\t\tif err != nil {", dedent: "if err != nil {" }
+        ],
+        extraLines: [
+          { old: "", new: 159, kind: "add", raw: "\t\t\treturn nil, err", dedent: "\treturn nil, err" },
+          { old: "", new: 160, kind: "add", raw: "\t\t}", dedent: "}" },
+          { old: "", new: 161, kind: "add", raw: "\t\tcreds = auth.NewCredentials(&auth.CredentialsOptions{TokenProvider: tp})", dedent: "creds = auth.NewCredentials(&auth.CredentialsOptions{TokenProvider: tp})" }
+        ],
+        comment: "The new service-account trust-boundary wrapper is only installed after the 2LO provider is created. The earlier configureSelfSignedJWT return at line 140 bypasses it, so enabling trust boundaries does not perform the lookup or attach restrictions on that branch. If the lookup requires a different token type, route enabled credentials through a supported flow or reject the combination rather than silently returning an unwrapped provider."
+      },
+      {
+        type: "note", id: "n8", view: "diff", range: "Lines 281–299", singleLine: false,
+        tool: "Codex", more: 17,
+        lines: [
+          { old: "", new: 281, kind: "add", raw: "\t\tsourceOpts := *opts", dedent: "sourceOpts := *opts" },
+          { old: "", new: 282, kind: "add", raw: "", dedent: "", blank: true }
+        ],
+        extraLines: [
+          { old: "", new: 283, kind: "add", raw: "\t\tsourceOpts.UseSelfSignedJWT = false", dedent: "sourceOpts.UseSelfSignedJWT = false" }
+        ],
+        comment: "Shallow copying DetectOptions shares mutable slices and pointers with the caller's struct; verify downstream token sources do not mutate Scopes in place."
+      }
+    ]
+  }
+];
+
+const DESCRIPTIONS = {
+  current: ["Current (Before):", "Reproduces the screenshots: Base/Working headers widen column 2, tab-size: 8 pushes snippets right, neutral lines lack a container, notes float on white with distant actions, and flag pennants sit beside Write note."],
+  a: ["Option A · Framed File Cards:", "Each file is a bordered card (like GitHub PR diffs). Tight numeric gutters, clear Full-file band, hunk separators, tinted note cards with inline Resolve, and left-gutter flags with unambiguous Write note / Dismiss buttons."],
+  b: ["Option B · Individual Finding Cards:", "Each finding (code + note, or flagged line) is its own atomic card under a clean file header. Zero ambiguity between adjacent findings (like removed vs added), effortless Full-file badging, and calm spacing."],
+  c: ["Option C · Compact Editorial Stream:", "Keeps Vendorseal's lightweight low-chrome aesthetic while fixing every flaw: only the code snippet gets a light inset frame, notes stay tight with actions anchored to the 76ch reading column (never stranded 700px away)."]
+};
+
+const state = {
+  mode: "a",
+  medium: false,
+  center: true,
+  dedent: true,
+  expanded: new Set(),
+  resolved: new Set(),
+  dismissed: new Set()
+};
+
+function esc(s) {
+  return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;" }[c]));
+}
+
+function codeHTML(line) {
+  if (line.blank) return '<span class="blank-txt">Blank line</span>';
+  const txt = state.dedent && state.mode !== "current" ? line.dedent : line.raw;
+  return '<span class="code-text">' + esc(txt) + '</span>';
+}
+
+function signChar(kind) {
+  return kind === "add" ? "+" : kind === "del" ? "−" : "";
+}
+
+function renderHeaderChrome() {
+  const isCurrent = state.mode === "current";
+  return `
+    <div class="comparison">
+      <span>HEAD → Working tree</span>
+      <small>Base: generated · Working tree: generated</small>
+    </div>
+    <div class="page-head">
+      <h1>Findings</h1>
+      ${isCurrent ? "" : '<button type="button" class="vuln-pill" title="Expand known vulnerabilities">0 known vulnerabilities</button>'}
+    </div>
+    ${isCurrent ? '<div class="vuln-old"><span>› Known vulnerabilities</span><span class="badge">0</span></div>' : ""}
+    <div class="section-bar">
+      <h2>Review notes</h2>
+      <span class="stat">37 open of 57 notes</span>
+      <span class="stat">9 flags</span>
+      <button type="button" class="btn-ai">AI review all</button>
+    </div>
+    <div class="toolbar">
+      ${isCurrent ? `
+        <div class="switch">
+          <button type="button" aria-pressed="true">All files</button>
+          <button type="button" disabled>This file</button>
+        </div>
+      ` : ""}
+      <button type="button" class="select-btn">All modules</button>
+      <div class="switch">
+        <button type="button" aria-pressed="true">Open</button>
+        <button type="button">Resolved</button>
+        <button type="button">All</button>
+      </div>
+      <label class="${isCurrent ? "lab-toggle" : "chip-toggle"}" style="${isCurrent ? "color:var(--muted);font-size:13px" : ""}">
+        <input type="checkbox"> Human-written only
+      </label>
+      <div class="toolbar-right">
+        <span>Sort by</span>
+        <div class="switch">
+          <button type="button" aria-pressed="true">File and line</button>
+          <button type="button">Newest first</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderCurrent() {
+  let html = '<div class="mode-current"><div class="finding-diff">';
+  for (const f of FILES) {
+    html += `<h3 class="file-h3"><span class="dir">${esc(f.dir)}</span>${esc(f.name)}<a class="doc-link" href="#doc">↗</a></h3>`;
+    html += `<div class="fc"><span>Base</span><span>Working</span></div>`;
+    let inFull = false;
+    let firstInView = true;
+    for (const item of f.items) {
+      if (item.type === "flag" && state.dismissed.has(item.id)) continue;
+      if (item.view === "full" && !inFull) {
+        html += `<div class="fsec">Full file</div>`;
+        inFull = true;
+        firstInView = true;
+      }
+      if (!firstInView) html += `<div class="fgap"></div>`;
+      firstInView = false;
+      if (item.type === "flag") {
+        const l = item.line;
+        html += `<div class="fr has-flag ${l.kind}">
+          <span class="old">${l.old}</span><span class="new">${l.new}</span><span class="mark"></span>
+          ${codeHTML(l)}
+          <span class="flag-tools"><span class="pennant" title="Dismiss flag"></span><span>Write note</span></span>
+        </div>`;
+      } else {
+        const lines = state.expanded.has(item.id) ? item.lines.concat(item.extraLines || []) : item.lines;
+        for (const l of lines) {
+          html += `<div class="fr ${l.kind}">
+            <span class="old">${l.old}</span><span class="new">${l.new}</span><span class="mark">${signChar(l.kind)}</span>
+            ${codeHTML(l)}
+          </div>`;
+        }
+        if (item.more) {
+          const open = state.expanded.has(item.id);
+          html += `<button type="button" class="fmore" data-expand="${item.id}">${open ? "Show fewer lines" : "Show " + item.more + " more lines"}</button>`;
+        }
+        html += `<div class="fn ${item.tool ? "ai" : ""}">
+          <div class="fmsg">
+            ${(!item.singleLine || item.tool) ? `<div>${!item.singleLine ? `<span class="rng">${esc(item.range.toLowerCase())}</span>` : ""}${item.tool ? `<span class="badge-ai">${esc(item.tool)}</span>` : ""}</div>` : ""}
+            <p>${esc(item.comment)}</p>
+          </div>
+          <div class="act"><button type="button" class="btn-more">…</button></div>
+        </div>`;
+      }
+    }
+  }
+  html += '</div></div>';
+  return html;
+}
+
+function renderOptionA() {
+  let html = '<div class="mode-a">';
+  for (const f of FILES) {
+    const activeItems = f.items.filter(it => !(it.type === "flag" && state.dismissed.has(it.id)));
+    const noteCnt = activeItems.filter(it => it.type === "note").length;
+    const flagCnt = activeItems.filter(it => it.type === "flag").length;
+    const meta = [
+      noteCnt ? `${noteCnt} ${noteCnt === 1 ? "note" : "notes"}` : "",
+      flagCnt ? `${flagCnt} ${flagCnt === 1 ? "flag" : "flags"}` : ""
+    ].filter(Boolean).join(" · ");
+
+    html += `<section class="file-card">
+      <header class="file-card-head">
+        <a class="file-card-path" href="#file"><span class="dir">${esc(f.dir)}</span>${esc(f.name)}</a>
+        <a class="doc-link" href="#doc" title="Go documentation">↗</a>
+        <span class="file-card-meta">${meta}</span>
+      </header>`;
+
+    let inFull = false;
+    let prevWasAny = false;
+
+    for (const item of activeItems) {
+      const isFull = item.view === "full";
+      if (isFull && !inFull) {
+        html += `<div class="sub-band">Full file</div>`;
+        inFull = true;
+        prevWasAny = false;
+      } else if (prevWasAny) {
+        html += `<div class="hunk-sep" aria-hidden="true">⋯</div>`;
+      }
+      prevWasAny = true;
+
+      if (item.type === "flag") {
+        const l = item.line;
+        html += `<div class="code-row flagged">
+          <button type="button" class="ln first" title="Base line ${l.old}"><span class="pennant" aria-hidden="true"></span><span>${l.old}</span></button>
+          <button type="button" class="ln edge" title="Working line ${l.new}">${l.new}</button>
+          <span class="sign"></span>
+          <div class="code-cell">${codeHTML(l)}</div>
+          <div class="flag-acts">
+            <button type="button" class="btn-ghost primary-act">Write note</button>
+            <button type="button" class="btn-ghost" data-dismiss="${item.id}" title="Dismiss flag">Dismiss</button>
+          </div>
+        </div>`;
+      } else {
+        const open = state.expanded.has(item.id);
+        const lines = open ? item.lines.concat(item.extraLines || []) : item.lines;
+        for (const l of lines) {
+          if (isFull) {
+            html += `<div class="code-row single-gutter ${l.kind}">
+              <button type="button" class="ln edge" title="Line ${l.new}">${l.new}</button>
+              <span class="sign"></span>
+              <div class="code-cell">${codeHTML(l)}</div>
+              <span></span>
+            </div>`;
+          } else {
+            html += `<div class="code-row ${l.kind}">
+              <button type="button" class="ln" title="${l.old ? "Base line " + l.old : ""}">${l.old}</button>
+              <button type="button" class="ln edge" title="${l.new ? "Working line " + l.new : ""}">${l.new}</button>
+              <span class="sign">${signChar(l.kind)}</span>
+              <div class="code-cell">${codeHTML(l)}</div>
+              <span></span>
+            </div>`;
+          }
+        }
+        if (item.more) {
+          html += `<div class="expand-strip ${isFull ? "single" : ""}">
+            <button type="button" class="expand-btn" data-expand="${item.id}">
+              ${open ? "▴ Show fewer lines" : `▾ Show ${item.more} more lines`}
+            </button>
+          </div>`;
+        }
+        const res = state.resolved.has(item.id);
+        html += `<div class="note-wrap">
+          <article class="note-box ${item.tool ? "ai" : ""} ${res ? "is-resolved" : ""}">
+            <div class="note-top">
+              <button type="button" class="note-ref">${esc(item.range)}</button>
+              ${item.tool ? `<span class="badge-ai">${esc(item.tool)}</span>` : ""}
+              <div class="note-acts">
+                <button type="button" class="btn-ghost ${res ? "resolved" : ""}" data-resolve="${item.id}">${res ? "✓ Resolved" : "Resolve"}</button>
+                <button type="button" class="btn-more" title="Edit or delete">…</button>
+              </div>
+            </div>
+            <p class="note-body">${esc(item.comment)}</p>
+          </article>
+        </div>`;
+      }
+    }
+    html += `</section>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderOptionB() {
+  let html = '<div class="mode-b">';
+  for (const f of FILES) {
+    const activeItems = f.items.filter(it => !(it.type === "flag" && state.dismissed.has(it.id)));
+    const noteCnt = activeItems.filter(it => it.type === "note").length;
+    const flagCnt = activeItems.filter(it => it.type === "flag").length;
+    const meta = [
+      noteCnt ? `${noteCnt} ${noteCnt === 1 ? "note" : "notes"}` : "",
+      flagCnt ? `${flagCnt} ${flagCnt === 1 ? "flag" : "flags"}` : ""
+    ].filter(Boolean).join(" · ");
+
+    html += `<section class="file-group">
+      <header class="file-head">
+        <a class="file-path" href="#file"><span class="dir">${esc(f.dir)}</span>${esc(f.name)}</a>
+        <a class="doc-link" href="#doc" title="Go documentation">↗</a>
+        <span class="file-count">${meta}</span>
+      </header>
+      <div class="cards-stack">`;
+
+    for (const item of activeItems) {
+      if (item.type === "flag") {
+        const l = item.line;
+        html += `<article class="flag-card">
+          <div class="flag-left">
+            <span class="pennant" aria-hidden="true"></span>
+            <span class="flag-loc">Line ${l.new}</span>
+            ${codeHTML(l)}
+          </div>
+          <div class="card-acts">
+            <button type="button" class="btn-ghost primary-act">Write note</button>
+            <button type="button" class="btn-ghost" data-dismiss="${item.id}">Dismiss</button>
+          </div>
+        </article>`;
+      } else {
+        const isFull = item.view === "full";
+        const open = state.expanded.has(item.id);
+        const res = state.resolved.has(item.id);
+        const lines = open ? item.lines.concat(item.extraLines || []) : item.lines;
+        html += `<article class="finding-card ${res ? "is-resolved" : ""}">
+          <header class="card-head ${item.tool ? "ai" : "human"}">
+            <button type="button" class="loc-btn">${esc(item.range)}</button>
+            ${isFull ? '<span class="badge-view">Full file</span>' : ""}
+            ${item.tool ? `<span class="badge-ai">${esc(item.tool)}</span>` : ""}
+            <div class="card-acts">
+              <button type="button" class="btn-ghost ${res ? "resolved" : ""}" data-resolve="${item.id}">${res ? "✓ Resolved" : "Resolve"}</button>
+              <button type="button" class="btn-more" title="Edit or delete">…</button>
+            </div>
+          </header>
+          <div class="snippet">`;
+        for (const l of lines) {
+          if (isFull) {
+            html += `<div class="snip-row single ${l.kind}">
+              <span class="snip-ln edge">${l.new}</span>
+              <span class="snip-sign"></span>
+              <div class="snip-code">${codeHTML(l)}</div>
+            </div>`;
+          } else {
+            html += `<div class="snip-row ${l.kind}">
+              <span class="snip-ln">${l.old}</span>
+              <span class="snip-ln edge">${l.new}</span>
+              <span class="snip-sign">${signChar(l.kind)}</span>
+              <div class="snip-code">${codeHTML(l)}</div>
+            </div>`;
+          }
+        }
+        if (item.more) {
+          html += `<button type="button" class="snip-more ${isFull ? "single" : ""}" data-expand="${item.id}">
+            ${open ? "▴ Show fewer lines" : `▾ Show ${item.more} more lines`}
+          </button>`;
+        }
+        html += `</div>
+          <div class="card-body"><p>${esc(item.comment)}</p></div>
+        </article>`;
+      }
+    }
+    html += `</div></section>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderOptionC() {
+  let html = '<div class="mode-c">';
+  for (const f of FILES) {
+    const activeItems = f.items.filter(it => !(it.type === "flag" && state.dismissed.has(it.id)));
+    const noteCnt = activeItems.filter(it => it.type === "note").length;
+    const flagCnt = activeItems.filter(it => it.type === "flag").length;
+    const meta = [
+      noteCnt ? `${noteCnt} ${noteCnt === 1 ? "note" : "notes"}` : "",
+      flagCnt ? `${flagCnt} ${flagCnt === 1 ? "flag" : "flags"}` : ""
+    ].filter(Boolean).join(" · ");
+
+    html += `<section class="file-sec">
+      <header class="file-sec-head">
+        <a class="file-sec-path" href="#file"><span class="dir">${esc(f.dir)}</span>${esc(f.name)}</a>
+        <a class="doc-link" href="#doc" title="Go documentation">↗</a>
+        <span class="file-sec-meta">${meta}</span>
+      </header>`;
+
+    for (const item of activeItems) {
+      if (item.type === "flag") {
+        const l = item.line;
+        html += `<div class="flag-strip">
+          <span class="pennant" aria-hidden="true"></span>
+          <span class="f-ln">Line ${l.new}</span>
+          ${codeHTML(l)}
+          <span class="f-acts">
+            <button type="button" class="btn-ghost primary-act">Write note</button>
+            <button type="button" class="btn-ghost" data-dismiss="${item.id}">Dismiss</button>
+          </span>
+        </div>`;
+      } else {
+        const isFull = item.view === "full";
+        const open = state.expanded.has(item.id);
+        const res = state.resolved.has(item.id);
+        const lines = open ? item.lines.concat(item.extraLines || []) : item.lines;
+        html += `<div class="entry ${res ? "is-resolved" : ""}">
+          <div class="inset-code">`;
+        for (const l of lines) {
+          if (isFull) {
+            html += `<div class="c-row single ${l.kind}">
+              <span class="c-ln edge">${l.new}</span>
+              <span class="c-sign"></span>
+              <div class="c-code">${codeHTML(l)}</div>
+            </div>`;
+          } else {
+            html += `<div class="c-row ${l.kind}">
+              <span class="c-ln">${l.old}</span>
+              <span class="c-ln edge">${l.new}</span>
+              <span class="c-sign">${signChar(l.kind)}</span>
+              <div class="c-code">${codeHTML(l)}</div>
+            </div>`;
+          }
+        }
+        if (item.more) {
+          html += `<button type="button" class="c-more ${isFull ? "single" : ""}" data-expand="${item.id}">
+            ${open ? "▴ Show fewer lines" : `▾ Show ${item.more} more lines`}
+          </button>`;
+        }
+        html += `</div>
+          <article class="note-thread-c ${item.tool ? "ai" : ""}">
+            <div class="note-c-meta">
+              <span class="note-c-ref">${esc(item.range)}</span>
+              ${isFull ? '<span class="badge-view">Full file</span>' : ""}
+              ${item.tool ? `<span class="badge-ai">${esc(item.tool)}</span>` : ""}
+              <span class="note-c-acts">
+                <button type="button" class="btn-ghost ${res ? "resolved" : ""}" data-resolve="${item.id}">${res ? "✓ Resolved" : "Resolve"}</button>
+                <button type="button" class="btn-more" title="Edit or delete">…</button>
+              </span>
+            </div>
+            <p>${esc(item.comment)}</p>
+          </article>
+        </div>`;
+      }
+    }
+    html += `</section>`;
+  }
+  html += '</div>';
+  return html;
+}
+
+function render() {
+  const viewport = document.getElementById("viewport");
+  const inner = document.getElementById("main-inner");
+  viewport.classList.toggle("medium", state.medium);
+  viewport.classList.toggle("raw-indent", !state.dedent);
+  inner.classList.toggle("centered", state.center && state.mode !== "current");
+
+  const [title, desc] = DESCRIPTIONS[state.mode];
+  document.getElementById("lab-note").innerHTML = `<strong>${esc(title)}</strong> <span>${esc(desc)}</span>`;
+
+  let body = "";
+  if (state.mode === "current") body = renderCurrent();
+  else if (state.mode === "a") body = renderOptionA();
+  else if (state.mode === "b") body = renderOptionB();
+  else body = renderOptionC();
+
+  inner.innerHTML = renderHeaderChrome() + body;
+
+  document.querySelectorAll(".lab-tabs button").forEach(b => {
+    b.setAttribute("aria-pressed", String(b.dataset.mode === state.mode));
+  });
+}
+
+document.querySelector(".lab-tabs").addEventListener("click", e => {
+  const btn = e.target.closest("button[data-mode]");
+  if (!btn) return;
+  state.mode = btn.dataset.mode;
+  render();
+});
+
+document.getElementById("opt-medium").addEventListener("change", e => {
+  state.medium = e.target.checked;
+  render();
+});
+document.getElementById("opt-center").addEventListener("change", e => {
+  state.center = e.target.checked;
+  render();
+});
+document.getElementById("opt-dedent").addEventListener("change", e => {
+  state.dedent = e.target.checked;
+  render();
+});
+
+document.getElementById("main-inner").addEventListener("click", e => {
+  const exp = e.target.closest("[data-expand]");
+  if (exp) {
+    const id = exp.dataset.expand;
+    if (state.expanded.has(id)) state.expanded.delete(id);
+    else state.expanded.add(id);
+    render();
+    return;
+  }
+  const res = e.target.closest("[data-resolve]");
+  if (res) {
+    const id = res.dataset.resolve;
+    if (state.resolved.has(id)) state.resolved.delete(id);
+    else state.resolved.add(id);
+    render();
+    return;
+  }
+  const dis = e.target.closest("[data-dismiss]");
+  if (dis) {
+    state.dismissed.add(dis.dataset.dismiss);
+    render();
+  }
+});
+
+render();
+</script>
+</body>
+</html>

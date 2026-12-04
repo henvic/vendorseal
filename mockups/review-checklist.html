@@ -1,0 +1,207 @@
+<section id="vs-review-checklist" aria-label="Vendorseal file review checklist">
+  <style>
+    #vs-review-checklist {
+      container-type:inline-size; color-scheme:light dark;
+      --paper:light-dark(#fff,#192531); --side:light-dark(#f4f7f9,#202d3a);
+      --ink:light-dark(#203048,#e0eaf4); --muted:light-dark(#586b7f,#b4c3d2);
+      --line:light-dark(#dce2e8,#425363); --accent:light-dark(#2556a1,#9cc8ff);
+      --selected:light-dark(#dfeafa,#2c4765); --tick:light-dark(#4a6279,#a9bdcf);
+      --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+      font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink);
+    }
+    #vs-review-checklist * { box-sizing:border-box; }
+    #vs-review-checklist [hidden] { display:none !important; }
+    #vs-review-checklist :is(h2,h3,p) { margin:0; }
+    #vs-review-checklist button, #vs-review-checklist input { font:inherit; color:inherit; }
+    #vs-review-checklist button { background:transparent; border:0; }
+    #vs-review-checklist .vs-mast { display:flex; align-items:center; flex-wrap:wrap; gap:5px 16px; padding:10px 16px; color:#f3f7fc; background:light-dark(#203752,#162a40); }
+    #vs-review-checklist .vs-brand { font-size:21px; font-weight:750; letter-spacing:-.06em; }
+    #vs-review-checklist .vs-project { padding-left:14px; border-left:1px solid #728295; font:12px var(--mono); overflow-wrap:anywhere; }
+    #vs-review-checklist .vs-work { display:grid; grid-template-columns:minmax(244px,34%) minmax(0,1fr); background:var(--paper); border:1px solid var(--line); border-top:0; }
+    #vs-review-checklist .vs-side { min-width:0; background:var(--side); border-right:1px solid var(--line); }
+    #vs-review-checklist .vs-head { padding:15px 15px 12px; }
+    #vs-review-checklist .vs-head h2 { font-size:16px; font-weight:650; }
+    #vs-review-checklist .vs-head p { margin-top:3px; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+    #vs-review-checklist .vs-tree-toggle { display:none; }
+    #vs-review-checklist details { border-top:1px solid var(--line); }
+    #vs-review-checklist summary { padding:9px 12px; font:600 12px/1.5 var(--mono); overflow-wrap:anywhere; }
+    #vs-review-checklist summary::marker { color:var(--muted); }
+    #vs-review-checklist summary small { margin-left:6px; font-weight:400; font-size:11px; color:var(--muted); }
+    #vs-review-checklist .vs-row { display:flex; align-items:stretch; min-height:34px; }
+    #vs-review-checklist .vs-row[data-current] { background:var(--selected); box-shadow:inset 3px 0 var(--accent); }
+    #vs-review-checklist .vs-check { display:grid; place-items:center; width:41px; flex:none; }
+    #vs-review-checklist input[type=checkbox] { margin:0; width:15px; height:15px; accent-color:var(--tick); }
+    #vs-review-checklist .vs-open { display:flex; align-items:center; gap:6px; flex:1; min-width:0; padding:5px 13px 5px 0; text-align:left; font:12px/1.5 var(--mono); }
+    #vs-review-checklist .vs-name { flex:1; min-width:0; overflow-wrap:anywhere; }
+    #vs-review-checklist .vs-status { color:light-dark(#87621b,#f2c578); font-size:11px; font-weight:650; }
+    #vs-review-checklist .vs-status[data-kind=A] { color:light-dark(#327249,#96dda9); }
+    #vs-review-checklist .vs-status[data-kind=D] { color:light-dark(#a03949,#f9a2ad); }
+    #vs-review-checklist .vs-file { min-width:0; padding:17px clamp(12px,2.4cqi,26px) 25px; }
+    #vs-review-checklist .vs-meta { color:var(--muted); font:12px/1.5 var(--mono); overflow-wrap:anywhere; }
+    #vs-review-checklist .vs-file h3 { margin:4px 0 15px; font-size:clamp(18px,3cqi,24px); letter-spacing:-.035em; overflow-wrap:anywhere; }
+    #vs-review-checklist .vs-filehead { display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:5px 10px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+    #vs-review-checklist .vs-filemark { display:inline-flex; align-items:center; gap:7px; padding:5px 2px; font-size:13px; font-weight:550; }
+    #vs-review-checklist .vs-patch { margin-top:10px; border:1px solid var(--line); border-radius:4px; overflow:hidden; }
+    #vs-review-checklist .vs-hunk { color:var(--muted); background:var(--side); padding:6px 9px; font:11px/1.5 var(--mono); }
+    #vs-review-checklist .vs-code { display:grid; grid-template-columns:29px 29px 18px minmax(0,1fr); align-items:baseline; padding:3px 6px 3px 0; font:12px/1.6 var(--mono); }
+    #vs-review-checklist .vs-code[data-op="+"] { background:light-dark(#e7f5eb,#233e31); }
+    #vs-review-checklist .vs-code[data-op="−"] { background:light-dark(#faeaeb,#432e36); }
+    #vs-review-checklist .vs-code span { text-align:right; color:var(--muted); user-select:none; }
+    #vs-review-checklist .vs-code code { padding-left:7px; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; background:none; color:inherit; }
+    #vs-review-checklist .vs-try { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; margin-top:10px; font-size:12px; color:var(--muted); }
+    #vs-review-checklist .vs-try button, #vs-review-checklist .vs-tree-toggle { padding:6px 10px; border:1px solid var(--line); border-radius:4px; color:var(--ink); background:var(--paper); }
+    @container (max-width:620px) {
+      #vs-review-checklist .vs-work { display:block; }
+      #vs-review-checklist .vs-side { border:0; border-bottom:1px solid var(--line); }
+      #vs-review-checklist .vs-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding-block:9px; }
+      #vs-review-checklist .vs-tree-toggle { display:inline-block; white-space:nowrap; font-size:12px; }
+      #vs-review-checklist .vs-side[data-folded] nav { display:none; }
+      #vs-review-checklist .vs-file { padding:12px; }
+      #vs-review-checklist .vs-project { font-size:11px; padding-left:8px; }
+      #vs-review-checklist .vs-mast { gap:8px; padding-inline:12px; }
+    }
+    @media(pointer:coarse) {
+      #vs-review-checklist :is(.vs-row,.vs-filemark,summary,.vs-tree-toggle,.vs-try button) { min-height:44px; }
+      #vs-review-checklist .vs-check { width:44px; }
+    }
+  </style>
+  <header class="vs-mast"><strong class="vs-brand">vendorseal</strong><span class="vs-project">github.com/henvic/pgxtutorial</span></header>
+  <div class="vs-work">
+    <aside class="vs-side">
+      <div class="vs-head">
+        <div><h2>Dependency files</h2><p data-progress role="status">2 of 8 changed files reviewed</p></div>
+        <button type="button" class="vs-tree-toggle" aria-expanded="true" aria-controls="vs-checklist-tree">Hide files</button>
+      </div>
+      <nav id="vs-checklist-tree" aria-label="Changed dependency files"></nav>
+    </aside>
+    <section class="vs-file" aria-labelledby="vs-checklist-name">
+      <p class="vs-meta" data-module>cloud.google.com/go/auth</p>
+      <h3 id="vs-checklist-name">credentials/detect.go</h3>
+      <div class="vs-filehead"><span class="vs-meta">HEAD → Working tree</span>
+        <label class="vs-filemark"><input type="checkbox" data-current-check> Reviewed</label>
+      </div>
+      <div class="vs-patch" aria-label="Sample diff for the selected file"></div>
+    </section>
+  </div>
+  <div class="vs-try"><button type="button" data-edit>Simulate a file change</button><span data-message role="status"></span></div>
+</section>
+<script>
+(() => {
+  const root = document.getElementById("vs-review-checklist");
+  const get = selector => root.querySelector(selector);
+  const modules = ["cloud.google.com/go/auth", "github.com/jackc/pgx/v5"];
+  const files = [
+    [0,"auth.go","M","token := cached","token := cached.Clone()"],
+    [0,"credentials/detect.go","M","project := opts.ProjectID","project := strings.TrimSpace(opts.ProjectID)"],
+    [0,"credentials/filetypes.go","M","return kind","return strings.ToLower(kind)"],
+    [0,"credentials/idtoken/cache.go","A","","const cacheSize = 32"],
+    [0,"internal/legacy.go","D","const legacy = true",""],
+    [1,"batch.go","M","limit := len(items)","limit := min(len(items), maxBatch)"],
+    [1,"conn.go","M","cfg := config","cfg := config.Copy()"],
+    [1,"rows.go","M","return rows.err","return errors.Join(rows.err, err)"]
+  ];
+  const tree = get("nav");
+  const side = get("aside");
+  const fold = get(".vs-tree-toggle");
+  const currentCheck = get("[data-current-check]");
+  const rows = [];
+  let selected = 1;
+  const marks = new Set([0,5]);
+  const revisions = Array(files.length).fill(0);
+  function node(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function setFolded(folded) {
+    side.toggleAttribute("data-folded", folded);
+    fold.setAttribute("aria-expanded", String(!folded));
+    fold.textContent = folded ? "Show files" : "Hide files";
+  }
+  function mark(id, checked) {
+    if (checked) marks.add(id);
+    else marks.delete(id);
+    get("[data-message]").textContent = "";
+    updateMarks();
+  }
+  function updateMarks() {
+    for (const [id,row] of rows.entries()) row.checkbox.checked = marks.has(id);
+    currentCheck.checked = marks.has(selected);
+    get("[data-progress]").textContent = marks.size + " of " + files.length + " changed files reviewed";
+  }
+  function openFile(id) {
+    selected = id;
+    get("[data-message]").textContent = "";
+    for (const [index,row] of rows.entries()) {
+      row.el.toggleAttribute("data-current", index === id);
+      if (index === id) row.button.setAttribute("aria-current","true");
+      else row.button.removeAttribute("aria-current");
+    }
+    const [group, path, status, oldText, newText] = files[id];
+    get("[data-module]").textContent = modules[group];
+    get("h3").textContent = path;
+    const patch = get(".vs-patch");
+    const baseStart = status === "A" ? 0 : 38;
+    const workStart = {A:1, M:38, D:0}[status];
+    const extra = revisions[id] > 0;
+    // For deleted files, change the base side of the sample comparison.
+    const editBase = extra && status === "D";
+    const baseRange = baseStart + "," + (Number(baseStart > 0) + Number(editBase));
+    const workRange = workStart + "," + (Number(workStart > 0) + Number(extra && !editBase));
+    patch.replaceChildren(node("div","vs-hunk","@@ -" + baseRange + " +" + workRange + " @@"));
+    function line(base, work, op, text) {
+      const row = node("div","vs-code");
+      row.dataset.op = op;
+      row.append(node("span","",base),node("span","",work),node("span","",op),node("code","",text));
+      patch.append(row);
+    }
+    if (baseStart) line(baseStart,"","−",oldText);
+    if (workStart) line("",workStart,"+",newText);
+    if (extra) {
+      const comment = "// Revision " + (revisions[id] + 1);
+      if (editBase) line(baseStart + 1,"","−",comment);
+      else line("",workStart + 1,"+",comment);
+    }
+    updateMarks();
+  }
+  for (const [groupId, moduleName] of modules.entries()) {
+    const group = node("details");
+    group.open = groupId === 0;
+    const summary = node("summary","",moduleName);
+    summary.append(node("small","",files.filter(f => f[0] === groupId).length));
+    group.append(summary);
+    for (const [id,[owner,path,status]] of files.entries()) {
+      if (owner !== groupId) continue;
+      const el = node("div","vs-row");
+      const label = node("label","vs-check");
+      const checkbox = node("input");
+      checkbox.type = "checkbox";
+      checkbox.setAttribute("aria-label","Reviewed: " + path);
+      checkbox.onchange = () => mark(id, checkbox.checked);
+      label.append(checkbox);
+      const button = node("button","vs-open");
+      button.type = "button";
+      const flag = node("span","vs-status",status);
+      flag.dataset.kind = status;
+      const kind = {A:"added",M:"modified",D:"deleted"}[status];
+      button.setAttribute("aria-label","Open " + path + ", " + kind);
+      button.append(node("span","vs-name",path),flag);
+      button.onclick = () => openFile(id);
+      el.append(label,button);
+      group.append(el);
+      rows[id] = {el,checkbox,button};
+    }
+    tree.append(group);
+  }
+  fold.onclick = () => setFolded(!side.hasAttribute("data-folded"));
+  currentCheck.onchange = () => mark(selected,currentCheck.checked);
+  get("[data-edit]").onclick = () => {
+    revisions[selected]++;
+    marks.delete(selected);
+    openFile(selected);
+    get("[data-message]").textContent = files[selected][1] + " changed and needs review.";
+  };
+  openFile(selected);
+})();
+</script>

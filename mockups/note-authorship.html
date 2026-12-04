@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vendorseal · Review note appearance</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #203048; --muted: #59697b; --link: #2556a1; --line: #dce2e8; --wash: #f4f7f9;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink); background: white;
+  }
+  * { box-sizing: border-box; }
+  body, h1, h2, h3, p { margin: 0; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .mast { display: flex; align-items: center; gap: 18px; height: 50px; padding-inline: clamp(16px, 3.3vw, 52px); background: #203752; color: white; }
+  .mast b { font-size: 22px; letter-spacing: -.055em; }
+  .mast span { border-left: 1px solid #617285; padding-left: 18px; color: #d5e0eb; font-size: 14px; }
+  main { margin: auto; max-width: 1680px; padding: 28px clamp(16px, 3.3vw, 52px) 48px; }
+  h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.15; letter-spacing: -.045em; }
+  .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 30px; border-bottom: 1px solid var(--line); padding: 18px 0; }
+  .control { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 9px; font-size: 13px; }
+  .control-label { color: var(--muted); }
+  .switch { display: inline-flex; gap: 2px; padding: 2px; background: #edf1f5; border: 1px solid #d3dce5; border-radius: 6px; }
+  .switch button { padding: 5px 9px; border: 1px solid transparent; border-radius: 4px; background: transparent; color: #46596c; font-size: 12px; }
+  .switch button[aria-pressed=true] { border-color: #bfccd7; background: white; color: var(--ink); font-weight: 650; box-shadow: 0 1px 2px #172c4412; }
+  .key { display: flex; align-items: center; gap: 16px; margin-inline-start: auto; font-size: 13px; }
+  .key span { border-inline-start: 3px solid var(--rail); padding-inline-start: 6px; color: var(--range); }
+  .human { --rail: #ceaa53; --range: #654800; }
+  .ai { --rail: #6984a3; --range: #355575; }
+  #previews { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px; padding-top: 20px; }
+  #previews[data-view=open], #previews[data-view=boxed] { grid-template-columns: minmax(0,1fr); }
+  #previews[data-view=open] .boxed, #previews[data-view=boxed] .open { display: none; }
+  section { min-width: 0; }
+  h2 { font-size: 20px; letter-spacing: -.035em; }
+  h3 { margin: 15px 0 6px; font: 650 13px/1.5 var(--mono); overflow-wrap: anywhere; }
+  .doc { display: inline-block; vertical-align: 1px; border-radius: 4px; padding: 0 4px; background: #f0f4f8; color: var(--link); }
+  .thread { position: relative; margin-bottom: 9px; min-width: 0; }
+  .thread::before, .comment::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--rail); pointer-events: none; }
+  [data-accent=full] .thread::before, [data-accent=comment] .comment::before { content: ""; }
+  .boxed .thread { border: 1px solid #cbd4dd; border-radius: 6px; overflow: hidden; }
+  .open .thread { border-bottom: 1px solid var(--line); }
+  .thread > header { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; padding: 5px 10px 5px 12px; }
+  .boxed .thread > header { background: var(--wash); }
+  .range { color: var(--range); font: 600 13px/1.5 var(--mono); }
+  .badge { background: #dce8f5; color: #344f70; padding: 1px 6px; border-radius: 4px; font: 600 12px/1.5 var(--mono); }
+  .actions { display: flex; gap: 4px; margin-inline-start: auto; }
+  .actions span { border: 1px solid #c4cfda; background: white; padding: 3px 8px; border-radius: 5px; font-size: 12px; font-weight: 600; }
+  .rows { font: 12px/1.6 var(--mono); color: #40536a; }
+  .row { display: grid; grid-template-columns: 3ch 3ch 1.4ch minmax(0,1fr); gap: .6ch; align-items: baseline; padding: 1px 8px; }
+  .row span { color: var(--muted); text-align: right; user-select: none; }
+  .row .mark { text-align: center; }
+  .row code { min-width: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .add { background: #e8f5ed; } .del { background: #ffedeb; }
+  .add .mark { color: #17613c; } .del .mark { color: #973b47; }
+  .more { margin-inline: 5px; padding: 3px 7px; color: var(--link); border: none; border-radius: 3px; background: transparent; font-size: 12px; }
+  .more:hover { text-decoration: underline; }
+  .comment { position: relative; padding: 8px 12px 10px; border-top: 1px solid var(--line); }
+  [hidden] { display: none !important; }
+  @media (max-width: 890px) {
+    #previews { grid-template-columns: minmax(0,1fr); }
+    .key { margin-inline-start: 0; }
+  }
+  @media (max-width: 520px) {
+    main { padding-top: 20px; }
+    .toolbar { gap: 9px; padding: 14px 0; }
+    .control { width: 100%; }
+    .control-label { min-width: 53px; }
+    .switch button { padding-inline: 7px; }
+    .key { margin-top: 3px; }
+    #previews { padding-top: 15px; }
+  }
+</style>
+</head>
+<body>
+<header class="mast"><b>vendorseal</b><span>Findings</span></header>
+<main>
+  <h1>Review note appearance</h1>
+  <div class="toolbar">
+    <div class="control"><span class="control-label" id="frame-label">Layout</span>
+      <div class="switch" id="view" role="group" aria-labelledby="frame-label">
+        <button data-value="both" aria-pressed="true">Compare</button>
+        <button data-value="boxed" aria-pressed="false">Boxed</button>
+        <button data-value="open" aria-pressed="false">Open list</button>
+      </div>
+    </div>
+    <div class="control"><span class="control-label" id="accent-label">Accent</span>
+      <div class="switch" id="accent" role="group" aria-labelledby="accent-label">
+        <button data-value="full" aria-pressed="true">Whole note</button>
+        <button data-value="comment" aria-pressed="false">Comment only</button>
+        <button data-value="ink" aria-pressed="false">Range text only</button>
+      </div>
+    </div>
+    <div class="key" aria-label="Note authorship"><span class="human">Human</span><span class="ai">AI-generated</span></div>
+  </div>
+  <div id="previews" data-view="both" data-accent="full">
+    <section class="boxed" aria-labelledby="boxed-title"><h2 id="boxed-title">Boxed</h2></section>
+    <section class="open" aria-labelledby="open-title"><h2 id="open-title">Open list</h2></section>
+  </div>
+</main>
+<script>
+// Illustrative notes. Both layouts render the same data and expansion state.
+const files = [
+  {path: "cloud.google.com/go/auth/credentials/compute.go", notes: [
+    {label: "Old 38 → new 44–45", comment: "Was the default transport responsible for retrying this request?", rows: [
+      [37,43,"","req = req.WithContext(ctx)"],
+      [38,0,"−","transport := defaultTransport()"],
+      [0,44,"+","transport, err := credentialTransport(ctx)"],
+      [0,45,"+","if err != nil { return nil, err }"]
+    ]},
+    {label: "Line 68", tool: "Codex", comment: "This creates a transport on each call. Can it be reused so repeated requests share a connection pool?", rows: [
+      [63,67,"","func tokenClient() *http.Client {"],
+      [0,68,"+","    return &http.Client{Transport: newTransport()}"]
+    ]}
+  ]},
+  {path: "cloud.google.com/go/auth/credentials/idtoken/cache.go", notes: [
+    {label: "Lines 52–59", tool: "Codex", comment: "A slow token refresh holds the lock for every caller. Could the network request run outside the critical section?", rows: [
+      [0,51,"+","func (c *Cache) Token(ctx context.Context) (*Token, error) {"],
+      [0,52,"+","    c.mu.Lock()"],
+      [0,53,"+","    defer c.mu.Unlock()"],
+      [0,54,"+","    if c.valid() {"],
+      [0,55,"+","        return c.token, nil"],
+      [0,56,"+","    }"],
+      [0,57,"+","    token, err := c.refresh(ctx)"],
+      [0,58,"+","    if err != nil {"],
+      [0,59,"+","        return nil, err"]
+    ]}
+  ]}
+];
+const previews = document.querySelector("#previews");
+function node(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+function codeRow([old, working, sign, text]) {
+  const change = sign === "+" ? " add" : sign === "−" ? " del" : "";
+  const row = node("div", "row" + change);
+  row.append(node("span", "", old || ""), node("span", "", working || ""), node("span", "mark", sign), node("code", "", text));
+  return row;
+}
+function noteThread(note, key, frame) {
+  const thread = node("article", "thread " + (note.tool ? "ai" : "human"));
+  thread.setAttribute("aria-label", (note.tool || "Human") + " note, " + note.label);
+  const head = node("header"), actions = node("span", "actions");
+  head.append(node("span", "range", note.label));
+  if (note.tool) head.append(node("span", "badge", note.tool));
+  // The review actions are part of the visual sample.
+  actions.append(...["Resolve", "Edit", "•••"].map(label => node("span", "", label)));
+  head.append(actions);
+  const rows = node("div", "rows");
+  const initial = note.rows.length > 5 ? 2 : note.rows.length;
+  rows.append(...note.rows.slice(0, initial).map(codeRow));
+  thread.append(head, rows);
+  if (note.rows.length > initial) {
+    const rest = node("div", "rows");
+    rest.id = frame + "-" + key;
+    rest.hidden = true;
+    rest.append(...note.rows.slice(initial).map(codeRow));
+    const toggle = node("button", "more", "Show " + rest.childElementCount + " more lines");
+    toggle.dataset.note = key;
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", rest.id);
+    toggle.onclick = () => {
+      const expand = rest.hidden;
+      for (const peer of previews.querySelectorAll("button[data-note='" + key + "']")) {
+        document.getElementById(peer.getAttribute("aria-controls")).hidden = !expand;
+        peer.setAttribute("aria-expanded", String(expand));
+        peer.textContent = expand ? "Show fewer lines" : "Show " + rest.childElementCount + " more lines";
+      }
+    };
+    thread.append(toggle, rest);
+  }
+  thread.append(node("p", "comment", note.comment));
+  return thread;
+}
+for (const section of previews.querySelectorAll("section")) {
+  for (const [fileIndex, file] of files.entries()) {
+    const path = node("h3", "", file.path + " ");
+    const arrow = node("span", "doc", "↗");
+    arrow.setAttribute("aria-hidden", "true");
+    path.append(arrow);
+    section.append(path);
+    for (const [index, note] of file.notes.entries()) {
+      section.append(noteThread(note, fileIndex + "-" + index, section.className));
+    }
+  }
+}
+for (const group of document.querySelectorAll(".switch")) {
+  for (const button of group.querySelectorAll("button")) {
+    button.onclick = () => {
+      previews.dataset[group.id] = button.dataset.value;
+      for (const peer of group.querySelectorAll("button")) peer.setAttribute("aria-pressed", String(peer === button));
+    };
+  }
+}
+</script>
+</body>
+</html>

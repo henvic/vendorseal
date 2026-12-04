@@ -1,0 +1,262 @@
+<section id="vs-line-flags" aria-label="Compare two ways to flag a line in Vendorseal">
+<style>
+  #vs-line-flags {
+    container-type:inline-size; color-scheme:light dark;
+    --paper:light-dark(#fff,#182330); --ink:light-dark(#23364d,#e4edf5);
+    --soft:light-dark(#f4f7fa,#212e3d); --line:light-dark(#d5dfe8,#425366);
+    --sub:light-dark(#596c80,#afc0d0); --blue:light-dark(#275799,#a1c9ff);
+    --gold:light-dark(#995c05,#f2b859); --cream:light-dark(#fff3d8,#382e22);
+    --add:light-dark(#eaf6ed,#213a32); --del:light-dark(#fff0f1,#412b32);
+    --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+    font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink);
+  }
+  #vs-line-flags * {box-sizing:border-box}
+  #vs-line-flags [hidden] {display:none!important}
+  #vs-line-flags :is(h2,h3,p) {margin:0;color:inherit}
+  #vs-line-flags button {font:inherit;color:inherit;cursor:pointer}
+  #vs-line-flags button:focus-visible, #vs-line-flags textarea:focus-visible {outline:2px solid var(--blue);outline-offset:1px}
+  #vs-line-flags .choices {display:flex;gap:3px;flex-wrap:wrap;width:fit-content;padding:3px;background:var(--soft);border:1px solid var(--line);border-radius:7px;margin-bottom:12px}
+  #vs-line-flags .choices button {border:1px solid transparent;padding:6px 12px;border-radius:4px;background:transparent;color:var(--sub)}
+  #vs-line-flags .choices button[aria-pressed=true] {border-color:var(--line);background:var(--paper);color:var(--ink);font-weight:600}
+  #vs-line-flags .shell {background:var(--paper);border:1px solid var(--line);border-radius:7px;overflow:hidden}
+  #vs-line-flags .mast {display:flex;align-items:stretch;gap:14px;background:#213952;color:#f5f8fc;padding:0 16px}
+  #vs-line-flags .brand {font-size:20px;letter-spacing:-.06em;align-self:center;font-weight:730}
+  #vs-line-flags .mast nav {display:flex;gap:6px;margin-left:auto}
+  #vs-line-flags .mast button {background:transparent;color:#d4dfeb;padding:11px 8px 8px;border:0;border-bottom:3px solid transparent;font-size:13px}
+  #vs-line-flags .mast button[aria-current=page] {border-bottom-color:#a1c9ff;color:white;font-weight:650}
+  #vs-line-flags .page {padding:clamp(12px,3cqi,23px)}
+  #vs-line-flags .path {font:12px/1.5 var(--mono);color:var(--sub)}
+  #vs-line-flags .heading {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:2px 0 15px}
+  #vs-line-flags h2 {font:650 clamp(20px,4cqi,24px)/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.035em}
+  #vs-line-flags .heading label {display:flex;align-items:center;gap:4px;font-size:12px;color:var(--sub)}
+  #vs-line-flags input {accent-color:#496781}
+  #vs-line-flags .patch {border:1px solid var(--line);border-radius:5px;overflow:hidden}
+  #vs-line-flags .hunk {display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--soft);color:var(--sub);padding:7px 10px;font:11px/1.4 var(--mono);border-bottom:1px solid var(--line)}
+  #vs-line-flags .row {display:grid;grid-template-columns:30px 28px 28px 14px minmax(0,1fr);align-items:start;min-height:32px}
+  #vs-line-flags .row[data-type=add] {background:var(--add)}
+  #vs-line-flags .row[data-type=del] {background:var(--del)}
+  #vs-line-flags .row code {background:transparent;color:var(--ink);font:13px/1.55 var(--mono);padding:6px 8px 6px 0;white-space:pre-wrap;overflow-wrap:anywhere;border:0}
+  #vs-line-flags .num, #vs-line-flags .sign {font:11px/32px var(--mono);color:var(--sub);text-align:center}
+  #vs-line-flags .num, #vs-line-flags .mark {border:0;background:transparent;padding:0;min-height:32px}
+  #vs-line-flags .num:hover {text-decoration:underline}
+  #vs-line-flags .mark {display:grid;place-items:center;align-self:stretch;color:var(--sub)}
+  #vs-line-flags .pennant {display:inline-block;position:relative;width:14px;height:16px;flex:none;color:inherit}
+  #vs-line-flags .pennant::before {content:"";position:absolute;left:2px;top:2px;bottom:0;width:1.6px;background:currentColor;border-radius:1px}
+  #vs-line-flags .pennant::after {content:"";position:absolute;left:3px;top:2px;width:10px;height:9px;background:currentColor;clip-path:polygon(0 0,100% 25%,20% 93%,0 100%,0 79%,67% 31%,0 16%)}
+  #vs-line-flags .is-flagged {color:var(--gold)}
+  #vs-line-flags .is-flagged .pennant::after {clip-path:polygon(0 0,100% 25%,0 100%)}
+  #vs-line-flags .mark[aria-pressed=false] .pennant {visibility:hidden}
+  #vs-line-flags .row:is(:hover,:focus-within) .mark .pennant {visibility:visible}
+  #vs-line-flags .edit {padding:10px 12px;background:var(--soft);border-block:1px solid var(--line)}
+  #vs-line-flags .edit label {display:block;font-weight:600;font-size:13px;margin:0 0 5px}
+  #vs-line-flags textarea {display:block;width:100%;resize:vertical;min-height:48px;color:var(--ink);background:var(--paper);font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:4px}
+  #vs-line-flags .actions {display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px}
+  #vs-line-flags .action {display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:4px;padding:4px 9px;font-size:12px}
+  #vs-line-flags .action:disabled {color:var(--sub);opacity:.6;cursor:default}
+  #vs-line-flags .flag-action {color:var(--gold);background:var(--cream)}
+  #vs-line-flags .flag-action .pennant {transform:scale(.8);margin-left:-2px}
+  #vs-line-flags .entry {padding:10px 0;border-top:1px solid var(--line)}
+  #vs-line-flags .entry header, #vs-line-flags h3 {display:flex;align-items:center;gap:7px}
+  #vs-line-flags .jump {background:transparent;color:var(--blue);border:0;padding:0;text-align:left;text-decoration:underline;font:13px var(--mono)}
+  #vs-line-flags .excerpt {display:block;color:var(--sub);background:transparent;font:12px/1.5 var(--mono);padding:4px 0 0 21px;overflow-wrap:anywhere}
+  #vs-line-flags h3 {margin:16px 0 8px;font-size:15px;font-weight:650}
+  #vs-line-flags .count {color:var(--sub);font-variant-numeric:tabular-nums;font-weight:400}
+  #vs-line-flags .saved-note {padding:8px 12px;background:var(--soft);border-block:1px solid var(--line);overflow-wrap:anywhere}
+  #vs-line-flags .quiet {font-size:12px;color:var(--sub);margin:5px 0}
+  #vs-line-flags .feedback {margin:8px 0 0;color:var(--sub);font-size:12px}
+  @media (hover:none) {
+    #vs-line-flags .mark[aria-pressed=false] .pennant {visibility:visible}
+    #vs-line-flags .num, #vs-line-flags .mark {min-height:44px}
+    #vs-line-flags .row code {padding-block:11px}
+    #vs-line-flags .sign {line-height:44px}
+    #vs-line-flags .action {min-height:40px}
+  }
+  @container(max-width:440px) {
+    #vs-line-flags .row {grid-template-columns:26px 23px 23px 12px minmax(0,1fr)}
+    #vs-line-flags .row code {font-size:12px}
+    #vs-line-flags .choices button {padding:6px 10px}
+  }
+</style>
+<div class="choices" role="group" aria-label="Flag placement">
+  <button type="button" data-variant="A" aria-pressed="true">A · Gutter flag</button>
+  <button type="button" data-variant="B" aria-pressed="false">B · Line actions</button>
+</div>
+<div class="shell">
+  <header class="mast"><span class="brand">vendorseal</span><nav aria-label="Review views">
+    <button type="button" data-page="files" aria-current="page">Files</button>
+    <button type="button" data-page="findings">Findings</button>
+  </nav></header>
+  <section class="page" data-files>
+    <p class="path">example.org/auth</p>
+    <div class="heading"><h2>credentials/env.go</h2><label><input type="checkbox" checked> Reviewed</label></div>
+    <div class="patch" aria-label="Diff for credentials/env.go">
+      <div class="hunk"><span>Diff</span><span>@@ −38,3 +43,4 @@</span></div>
+      <div data-lines></div>
+    </div>
+  </section>
+  <section class="page" data-findings hidden>
+    <h2>Findings</h2>
+    <h3>Flagged for follow-up <span class="count" data-count></span></h3>
+    <div data-queue></div>
+    <h3>Review notes <span class="count" data-note-count></span></h3>
+    <div data-notes></div>
+  </section>
+</div>
+<p class="feedback" role="status" hidden></p>
+</section>
+<script>
+(() => {
+  const root = document.getElementById("vs-line-flags");
+  const get = selector => root.querySelector(selector);
+  const lines = [
+    {key:"n43", old:38, n:43, text:"func tokenPath() string {"},
+    {key:"o39", old:39, text:"    return configPath"},
+    {key:"n44", n:44, text:'    p := os.Getenv("TOKEN_PATH")'},
+    {key:"n45", n:45, text:"    return filepath.Clean(p)"},
+    {key:"n46", old:40, n:46, text:"}"}
+  ];
+  const flags = new Set(["n44"]);
+  const notes = new Map();
+  let variant = "A", page = "files", editor = "", draft = "";
+  function make(tag, cls, content) {
+    const el = document.createElement(tag);
+    if (cls) el.className = cls;
+    if (content !== undefined) el.textContent = content;
+    return el;
+  }
+  function button(label, cls, fn) {
+    const b = make("button", cls, label);
+    b.type = "button";
+    b.addEventListener("click", fn);
+    return b;
+  }
+  function icon() {
+    const flag = make("span", "pennant");
+    flag.setAttribute("aria-hidden", "true");
+    return flag;
+  }
+  function where(l) { return l.n ? "new " + l.n : "old " + l.old; }
+  function message(text) {
+    const el = get(".feedback");
+    el.textContent = text;
+    el.hidden = !text;
+  }
+  function render(focus) {
+    get("[data-files]").hidden = page !== "files";
+    get("[data-findings]").hidden = page !== "findings";
+    root.querySelectorAll("[data-variant]").forEach(b => b.setAttribute("aria-pressed", b.dataset.variant === variant));
+    root.querySelectorAll("[data-page]").forEach(b => {
+      if (b.dataset.page === page) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    const rows = get("[data-lines]");
+    rows.replaceChildren();
+    for (const l of lines) {
+      const row = make("div", "row");
+      const type = l.n && l.old ? "context" : l.n ? "add" : "del";
+      row.dataset.type = type;
+      const flagged = flags.has(l.key);
+      if (variant === "A") {
+        const mark = button("", "mark" + (flagged ? " is-flagged" : ""), () => toggle(l, "mark-" + l.key));
+        mark.id = "vs-mark-" + l.key;
+        mark.setAttribute("aria-label", "Flag " + where(l) + " for follow-up");
+        mark.setAttribute("aria-pressed", flagged);
+        mark.title = flagged ? "Remove flag" : "Flag for follow-up";
+        mark.tabIndex = -1;
+        mark.append(icon());
+        row.append(mark);
+      } else if (flagged) {
+        const label = make("span", "mark is-flagged");
+        label.setAttribute("role", "img");
+        label.setAttribute("aria-label", "Flagged for follow-up");
+        label.append(icon());
+        row.append(label);
+      } else row.append(make("span"));
+      for (const number of [l.old, l.n]) {
+        if (!number) { row.append(make("span")); continue; }
+        const n = button(number, "num", () => openEditor(l));
+        n.title = "Line actions";
+        n.setAttribute("aria-label", "Line actions for " + number);
+        if (number === (l.n || l.old)) n.id = "vs-line-" + l.key;
+        row.append(n);
+      }
+      row.append(make("span", "sign", type === "add" ? "+" : type === "del" ? "−" : ""), make("code", "", l.text));
+      rows.append(row);
+      if (editor === l.key) rows.append(makeEditor(l));
+      if (notes.has(l.key)) rows.append(make("div", "saved-note", notes.get(l.key)));
+    }
+    renderQueue();
+    if (focus) get("#vs-" + focus)?.focus({preventScroll:true});
+  }
+  function toggle(l, focus) {
+    const had = flags.delete(l.key);
+    if (!had) flags.add(l.key);
+    editor = ""; draft = "";
+    render(focus);
+    message(had ? "Flag removed." : "Flag saved for follow-up.");
+  }
+  function openEditor(l) {
+    page = "files";
+    if (editor !== l.key) draft = "";
+    editor = l.key;
+    message("");
+    render("draft");
+  }
+  function makeEditor(l) {
+    const box = make("div", "edit");
+    const label = make("label", "", "Review note · " + where(l));
+    label.htmlFor = "vs-draft";
+    const input = make("textarea");
+    input.id = "vs-draft"; input.value = draft; input.placeholder = "Write a note…"; input.rows = 2;
+    const actions = make("div", "actions");
+    const flag = button(flags.has(l.key) ? "Remove flag" : "Flag for follow-up", "action flag-action", () => toggle(l, "line-" + l.key));
+    flag.prepend(icon());
+    const save = button("Save note", "action", () => {
+      if (!draft.trim()) return;
+      notes.set(l.key, draft.trim()); flags.delete(l.key);
+      editor = ""; draft = ""; render("line-" + l.key); message("Review note saved.");
+    });
+    save.disabled = !draft.trim();
+    input.addEventListener("input", () => { draft = input.value; save.disabled = !draft.trim(); flag.disabled = !!draft.trim(); });
+    flag.disabled = !!draft.trim();
+    const cancel = button("Cancel", "action", () => { editor = ""; draft = ""; render("line-" + l.key); });
+    actions.append(flag, save, cancel);
+    box.append(label, input, actions); return box;
+  }
+  function renderQueue() {
+    const queue = get("[data-queue]"), list = get("[data-notes]");
+    queue.replaceChildren(); list.replaceChildren();
+    get("[data-count]").textContent = flags.size;
+    get("[data-note-count]").textContent = notes.size;
+    for (const l of lines) {
+      if (flags.has(l.key)) {
+        const item = make("div", "entry");
+        const head = make("header", "is-flagged");
+        const jump = button("credentials/env.go · " + where(l), "jump", () => {
+          editor = ""; page = "files"; message(""); render("line-" + l.key);
+          get("#vs-line-" + l.key)?.scrollIntoView({block:"nearest"});
+        });
+        head.append(icon(), jump);
+        const actions = make("div", "actions");
+        actions.append(button("Write note", "action", () => openEditor(l)), button("Remove flag", "action", () => toggle(l, "")));
+        item.append(head, make("code", "excerpt", l.text.trim()), actions); queue.append(item);
+      }
+      if (notes.has(l.key)) {
+        const item = make("div", "entry");
+        item.append(make("div", "path", "credentials/env.go · " + where(l)), make("p", "", notes.get(l.key)));
+        list.append(item);
+      }
+    }
+    if (!flags.size) queue.append(make("p", "quiet", "Flag a line in Files to revisit it here."));
+    if (!notes.size) list.append(make("p", "quiet", "No review notes yet."));
+  }
+  root.querySelectorAll("[data-variant]").forEach(b => b.addEventListener("click", () => {
+    if (variant === b.dataset.variant) return;
+    variant = b.dataset.variant; page = "files"; draft = ""; editor = variant === "B" ? "n45" : ""; message(""); render();
+  }));
+  root.querySelectorAll("[data-page]").forEach(b => b.addEventListener("click", () => {
+    page = b.dataset.page; editor = ""; draft = ""; message(""); render();
+  }));
+  render();
+})();
+</script>

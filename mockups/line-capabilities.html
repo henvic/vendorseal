@@ -1,0 +1,188 @@
+<div id="vs-capability-preview">
+  <div class="viz-carousel viz-dotted-background" aria-label="Inline capability designs">
+    <section data-variant="Margin labels" aria-label="Capability names in the end margin"></section>
+    <section data-variant="Gutter marks" aria-label="Capability indicators beside line numbers" hidden></section>
+    <section data-variant="Underlined calls" aria-label="Capability details on function names" hidden></section>
+  </div>
+  <template id="vs-cap-file">
+    <article class="vs-file">
+      <header>
+        <h2><span>cloud.google.com/go/auth/credentials/idtoken/</span>idtoken.go</h2>
+        <div class="vs-meta"><b>Modified</b><span>v0.16.1 → v0.18.2</span></div>
+      </header>
+      <div class="vs-controls">
+        <div class="vs-modes" role="group" aria-label="File view">
+          <button type="button" class="cursor-interaction" data-mode="diff" aria-pressed="false">Diff</button>
+          <button type="button" class="cursor-interaction" data-mode="source" aria-pressed="true">Full file</button>
+        </div>
+        <span class="vs-scan">Capslock · darwin/arm64</span>
+      </div>
+      <div class="vs-list" role="region" aria-label="Source excerpts with reported capability call sites"></div>
+    </article>
+  </template>
+  <style>
+    #vs-capability-preview { color-scheme: light dark; }
+    #vs-capability-preview .vs-file {
+      --paper:light-dark(#fff,#18222e); --ink:light-dark(#203048,#e0e9f4);
+      --muted:light-dark(#586879,#aab9ca); --rule:light-dark(#dce2e8,#3a4757);
+      --wash:light-dark(#f4f7f9,#222d3a); --accent:light-dark(#2556a1,#a4cafa);
+      --green:light-dark(#e7f5ea,#233b31); --gold:light-dark(#795917,#dfc78d);
+      --mono:"IBM Plex Mono",SFMono-Regular,Consolas,"Liberation Mono",monospace;
+      box-sizing:border-box; width:100%; min-width:0; min-height:520px; padding:16px;
+      background:var(--paper); color:var(--ink); border:1px solid var(--rule); border-radius:7px;
+      font:14px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    }
+    #vs-capability-preview .vs-file * { box-sizing:border-box; }
+    #vs-capability-preview .vs-file h2 { margin:0; font:600 16px/1.45 var(--mono); overflow-wrap:anywhere; }
+    #vs-capability-preview .vs-file h2 span { color:var(--muted); font-weight:400; }
+    #vs-capability-preview .vs-meta, #vs-capability-preview .vs-controls { display:flex; align-items:center; flex-wrap:wrap; gap:9px; }
+    #vs-capability-preview .vs-meta { margin:6px 0 15px; color:var(--muted); font-size:12px; }
+    #vs-capability-preview .vs-meta b { color:var(--gold); font-weight:600; }
+    #vs-capability-preview .vs-controls { justify-content:space-between; margin-bottom:10px; }
+    #vs-capability-preview .vs-scan { color:var(--muted); font-size:12px; }
+    #vs-capability-preview .vs-modes { display:flex; padding:2px; background:var(--wash); border:1px solid var(--rule); border-radius:5px; }
+    #vs-capability-preview .vs-modes button { border:1px solid transparent; border-radius:3px; background:transparent; color:var(--muted); padding:3px 9px; font:500 12px/1.4 system-ui; }
+    #vs-capability-preview .vs-modes button[aria-pressed=true] { border-color:var(--rule); background:var(--paper); color:var(--ink); }
+    #vs-capability-preview .vs-list { border:1px solid var(--rule); border-radius:5px; overflow:hidden; }
+    #vs-capability-preview .vs-row { display:grid; grid-template-columns:4ch minmax(0,1fr); align-items:baseline; gap:8px; padding:0 10px 0 4px; min-height:22px; font:12px/22px var(--mono); }
+    #vs-capability-preview .vs-row.has-label { grid-template-columns:4ch minmax(0,1fr) max-content; }
+    #vs-capability-preview .vs-row.has-mark { grid-template-columns:20px 4ch minmax(0,1fr); }
+    #vs-capability-preview .vs-row.is-diff { background:var(--green); }
+    #vs-capability-preview .vs-row code { border-left:1px solid var(--rule); padding-left:8px; background:transparent; color:var(--ink); font:inherit; white-space:pre-wrap; tab-size:4; overflow-wrap:anywhere; }
+    #vs-capability-preview .vs-num { color:var(--muted); text-align:right; user-select:none; }
+    #vs-capability-preview .vs-gap { padding:2px 12px; color:var(--muted); background:var(--wash); border-block:1px solid var(--rule); font:11px/16px var(--mono); }
+    #vs-capability-preview .vs-trigger { border:0; border-radius:2px; padding:0; background:transparent; color:var(--muted); }
+    #vs-capability-preview .vs-label { user-select:none; font:500 11px/22px system-ui; text-align:left; }
+    #vs-capability-preview .vs-mark { width:20px; height:22px; align-self:center; display:grid; place-items:center; }
+    #vs-capability-preview .vs-mark::before { content:""; width:6px; height:6px; border:1.5px solid currentColor; border-radius:50%; }
+    #vs-capability-preview .vs-call { color:var(--ink); font:inherit; text-decoration:underline dotted var(--muted); text-underline-offset:3px; }
+    #vs-capability-preview .vs-trigger:hover, #vs-capability-preview .vs-trigger[aria-expanded=true] { color:var(--accent); }
+    #vs-capability-preview .vs-info { margin:0; padding:6px 10px 7px 5ch; background:var(--wash); border-block:1px solid var(--rule); font-size:12px; }
+    #vs-capability-preview .vs-info dt { color:var(--muted); font:11px/18px var(--mono); }
+    #vs-capability-preview .vs-info dd { margin:0; }
+    #vs-capability-preview .vs-kind { margin-left:7px; color:var(--muted); }
+    #vs-capability-preview [hidden] { display:none!important; }
+    @media(max-width:600px) {
+      #vs-capability-preview .vs-file { padding:10px; }
+      #vs-capability-preview .vs-row { gap:4px; padding-right:6px; }
+      #vs-capability-preview .vs-row.has-label { grid-template-columns:4ch minmax(0,1fr); }
+      #vs-capability-preview .vs-label { grid-column:2; justify-self:start; margin-left:9px; }
+    }
+    @media(pointer:coarse) {
+      #vs-capability-preview .vs-trigger, #vs-capability-preview .vs-modes button { min-height:44px; }
+      #vs-capability-preview .vs-row.has-mark { grid-template-columns:44px 4ch minmax(0,1fr); }
+      #vs-capability-preview .vs-mark { width:44px; }
+    }
+  </style>
+  <script>
+    (() => {
+      const root = document.getElementById("vs-capability-preview");
+      const template = document.getElementById("vs-cap-file");
+      // Excerpts from cloud.google.com/go/auth v0.18.2; capability names from the expanded groups in the review.
+      const source = [
+        [187, '    }'],
+        [188, '    creds, err := credentials.DetectDefault(&credentials.DetectOptions{'],
+        [189, '        Scopes:           defaultScopes,'],
+        [190, '        CredentialsJSON:  b,'],
+        [207, '    }'],
+        [208, '    filename := credsfile.GetFileNameFromEnv(fnOverride)'],
+        [209, '    if filename != "" {'],
+        [210, '        b, _ := os.ReadFile(filename)'],
+        [211, '        return b'],
+        [212, '    }'],
+        [263, '    b, err := os.ReadFile(filename)'],
+        [264, '    if err != nil {'],
+        [265, '        return nil, err'],
+        [266, '    }']
+      ];
+      const sites = new Map([
+        [188, {call:'credentials.DetectDefault', caps:[['Files','transitive'],['Read system state','transitive']]}],
+        [208, {call:'credsfile.GetFileNameFromEnv', caps:[['Read system state','transitive']]}],
+        [210, {call:'os.ReadFile', caps:[['Files','direct']]}],
+        [263, {call:'os.ReadFile', caps:[['Files','direct']]}]
+      ]);
+      function element(tag, cls, text) {
+        const el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text) el.textContent = text;
+        return el;
+      }
+      for (const [i, section] of [...root.querySelectorAll('[data-variant]')].entries()) {
+        section.append(template.content.cloneNode(true));
+        const list = section.querySelector('.vs-list');
+        const modeButtons = [...section.querySelectorAll('[data-mode]')];
+        const options = {showKind:false};
+        let mode = 'source';
+        function render() {
+          list.replaceChildren();
+          for (const b of modeButtons) b.setAttribute('aria-pressed', String(mode === b.dataset.mode));
+          const diff = mode === 'diff';
+          const rows = diff ? [
+            [262, 'func NewCredentialsFromFile(credType credentials.CredType, filename string, opts *Options) (*auth.Credentials, error) {'],
+            ...source.filter(([n]) => n >= 263),
+            [267, '    return NewCredentialsFromJSON(credType, b, opts)'], [268, '}']
+          ] : source;
+          let previous;
+          for (const [n, text] of rows) {
+            if (previous && previous + 1 !== n) list.append(element('div','vs-gap','⋯'));
+            previous = n;
+            const row = element('div','vs-row' + (diff ? ' is-diff' : ''));
+            const code = element('code');
+            const num = element('span','vs-num', String(n));
+            const site = sites.get(n);
+            if (i === 1) row.classList.add('has-mark');
+            if (i === 1 && !site) row.append(element('span'));
+            row.append(num, code);
+            code.textContent = (diff ? '+' : '') + text;
+            list.append(row);
+            if (!site) continue;
+            const label = site.caps[0][0] + (site.caps.length > 1 ? ' +'+(site.caps.length-1) : '');
+            const button = element('button','vs-trigger cursor-interaction');
+            const info = element('dl','vs-info');
+            info.hidden = true;
+            info.id = 'vs-cap-detail-' + i + '-' + n;
+            button.type = 'button';
+            button.setAttribute('aria-label', 'Line ' + n + ' capabilities: ' + site.caps.map(c => c.join(', ')).join('; '));
+            button.setAttribute('aria-controls',info.id);
+            button.setAttribute('aria-expanded','false');
+            info.append(element('dt','',site.call + ' · line ' + n));
+            for (const [cap, kind] of site.caps) {
+              const dd = element('dd','',cap);
+              dd.append(element('span','vs-kind',kind));
+              info.append(dd);
+            }
+            if (i === 0) {
+              row.classList.add('has-label');
+              button.classList.add('vs-label');
+              button.textContent = label + (options.showKind ? ' · ' + site.caps[0][1] : '');
+              row.append(button);
+            } else if (i === 1) {
+              button.classList.add('vs-mark');
+              row.prepend(button);
+            } else {
+              button.classList.add('vs-call');
+              button.textContent = site.call;
+              const [before, after] = text.split(site.call);
+              code.replaceChildren((diff ? '+' : '') + before, button, after);
+            }
+            list.append(info);
+            function toggle(open) {
+              info.hidden = !open;
+              button.setAttribute('aria-expanded',String(open));
+            }
+            button.addEventListener('click', () => toggle(info.hidden));
+            button.addEventListener('keydown', e => {
+              if (e.key === 'Escape') toggle(false);
+            });
+          }
+        }
+        for (const b of modeButtons) b.addEventListener('click', () => { mode = b.dataset.mode; render(); });
+        render();
+        if (i === 0 && globalThis.Tweak) {
+          const tweak = new Tweak({container:section.querySelector('.vs-file'), onChange:render});
+          tweak.addToggle(options,'showKind',{label:'Show direct or transitive inline'});
+        }
+      }
+    })();
+  </script>
+</div>

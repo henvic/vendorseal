@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File review markers · Vendorseal</title>
+<style>
+  :root { color-scheme: light; --ink:#203048; --muted:#59697b; --line:#dce2e8; --wash:#f4f7f9; --blue:#2556a1; --mono:"IBM Plex Mono",SFMono-Regular,Consolas,"Liberation Mono",monospace; font:15px/1.5 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); }
+  * { box-sizing:border-box; }
+  body { background:#fff; margin:0; }
+  button,input { font:inherit; color:inherit; }
+  button { cursor:pointer; }
+  button:focus-visible,input:focus-visible,summary:focus-visible { outline:2px solid var(--blue); outline-offset:-2px; }
+  [hidden] { display:none !important; }
+  h1,h2,h3,p { margin:0; }
+  .sheet { max-width:1100px; margin:auto; padding:24px clamp(12px,4vw,48px) 28px; }
+  .intro { margin-bottom:16px; }
+  .intro h1 { font-size:clamp(22px,3vw,30px); letter-spacing:-.04em; font-weight:650; }
+  #choices,.demo-actions { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 7px; }
+  #choices button,.action { background:white; border:1px solid #becbd6; border-radius:5px; font-size:13px; font-weight:550; padding:5px 10px; }
+  #choices button[aria-pressed=true] { border-color:var(--blue); color:var(--blue); background:#e9f1fb; }
+  #explanation,.demo-actions,.legend { color:var(--muted); font-size:13px; }
+  .sample { border:1px solid #c9d4df; border-radius:7px; overflow:hidden; }
+  .mast { min-height:48px; display:flex; align-items:center; gap:16px; padding:0 15px; background:#203752; color:white; }
+  .brand { display:flex; align-items:center; gap:5px; font-size:21px; font-weight:750; letter-spacing:-.055em; }
+  .brand img { width:30px; height:30px; }
+  .project,.comparison,.path,.module,.status,.diff,.mark-icon { font-family:var(--mono); }
+  .project { padding-left:15px; border-left:1px solid #6b8197; font-size:12px; color:#e1e9f1; overflow-wrap:anywhere; }
+  .pane-label { align-self:stretch; display:grid; align-items:center; margin-left:auto; border-bottom:3px solid #a7cef6; padding:2px 6px 0; font-size:13px; font-weight:600; }
+  .workspace { display:grid; grid-template-columns:clamp(255px,31%,340px) minmax(0,1fr); min-height:435px; }
+  #sidebar { min-width:0; border-right:1px solid var(--line); background:var(--wash); }
+  .side-head { padding:16px 16px 12px; }
+  h2 { font-size:16px; }
+  .scope { margin:9px 0 10px; display:inline-flex; border:1px solid #d3dce5; border-radius:5px; background:#edf1f5; padding:2px; }
+  .scope button { border:1px solid transparent; border-radius:3px; padding:3px 8px; background:transparent; color:var(--muted); font-size:12px; font-weight:600; }
+  .scope button[aria-pressed=true] { background:white; color:var(--ink); border-color:#c8d3dd; }
+  #filter { width:100%; padding:5px 9px; background:white; border:1px solid #c7d2dd; border-radius:4px; font-size:13px; }
+  #progress { margin-top:10px; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; }
+  .module { border-top:1px solid var(--line); }
+  .module summary { cursor:pointer; padding:8px 12px; font-size:12px; font-weight:650; overflow-wrap:anywhere; }
+  .module summary::marker { color:#6b7989; }
+  .module small { margin-left:6px; color:var(--muted); font:11px var(--mono); }
+  .row { display:flex; align-items:center; min-height:32px; }
+  .row:hover { background:#eaf0f5; }
+  .row.current { background:#dfeafa; box-shadow:inset 3px 0 var(--blue); color:#173e70; }
+  .file { display:flex; flex:1; min-width:0; gap:7px; align-items:center; align-self:stretch; border:0; background:transparent; text-align:left; padding:4px 13px 4px 26px; }
+  .path { flex:1; overflow-wrap:anywhere; font-size:12px; }
+  .status { flex:none; width:1ch; color:#916523; font-size:11px; font-weight:650; }
+  .status[data-status=A] { color:#277447; }
+  .status[data-status="="] { color:var(--muted); }
+  .check-target { display:grid; place-items:center; align-self:stretch; min-width:34px; margin-left:9px; cursor:pointer; }
+  .check-target input { margin:0; accent-color:var(--blue); cursor:pointer; width:14px; height:14px; }
+  .check-target + .file { padding-left:0; }
+  .mark-icon { width:14px; text-align:center; font-size:13px; font-weight:700; color:#4b6d59; }
+  .read-dot { flex:none; width:7px; height:7px; border-radius:50%; margin:0 4px 0 0; }
+  .is-unread .read-dot { background:var(--blue); }
+  .is-unread .path { font-weight:700; }
+  .tree-empty { color:var(--muted); padding:8px 15px; font-size:13px; }
+  .review { min-width:0; padding:20px clamp(13px,2.4vw,28px); }
+  .comparison { font-size:12px; color:var(--muted); }
+  #module-name { margin-top:20px; font:12px var(--mono); color:var(--muted); overflow-wrap:anywhere; }
+  #filename { font-size:clamp(18px,2.3vw,24px); letter-spacing:-.04em; overflow-wrap:anywhere; }
+  .toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:16px 0 9px; }
+  .diff-label { font-weight:650; font-size:13px; }
+  .action { color:var(--blue); }
+  .action:hover { border-color:var(--blue); }
+  #mark[aria-pressed=true] { color:#365340; background:#f0f6f1; border-color:#a9bea9; }
+  .diff { border:1px solid var(--line); border-radius:5px; overflow-x:auto; font-size:12px; }
+  .hunk { padding:5px 10px; background:#eff3f7; color:#59697b; white-space:pre; }
+  .line { display:flex; width:max-content; min-width:100%; white-space:pre; }
+  .line i { min-width:5ch; color:var(--muted); text-align:right; font-style:normal; user-select:none; }
+  .line code { padding:1px 9px; font:inherit; }
+  .line.add { background:#e7f4e9; }
+  .line.del { background:#fae9e9; }
+  .legend { margin-top:12px; }
+  .demo-actions { align-items:center; gap:8px; margin-top:12px; }
+  .demo-actions .action { color:var(--muted); }
+  #message { font-size:13px; color:var(--ink); }
+  @media(max-width:680px) { .sheet { padding:15px 10px; } .workspace { grid-template-columns:1fr; } #sidebar { border-right:0; border-bottom:1px solid var(--line); } .review { padding:14px 16px 20px; } .project { font-size:10px; padding-left:9px; } .mast { gap:8px; padding:0 10px; } #module-name { margin-top:12px; } }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <div class="intro">
+    <h1>File review markers</h1>
+    <div id="choices" role="group" aria-label="Compare sidebar designs">
+      <button data-design="checklist">A · Sidebar checklist</button>
+      <button data-design="quiet">B · Quiet checkmarks</button>
+      <button data-design="unread">C · Unread dots</button>
+    </div>
+    <p id="explanation"></p>
+  </div>
+  <div class="sample">
+    <header class="mast"><span class="brand"><img src="../internal/webui/static/vendorseal.svg" alt="">vendorseal</span><span class="project">github.com/henvic/pgxtutorial</span><span class="pane-label">Files</span></header>
+    <div class="workspace">
+      <aside id="sidebar" aria-label="Dependency file sidebar">
+        <div class="side-head">
+          <h2>Dependency files</h2>
+          <div class="scope" role="group" aria-label="File scope"><button id="changed">Changed 8</button><button id="all">All files 10</button></div>
+          <input id="filter" type="search" aria-label="Filter dependency files" placeholder="Filter files…">
+          <p id="progress" role="status"></p>
+        </div>
+        <nav id="tree" aria-label="Modules and files"></nav>
+      </aside>
+      <section class="review" aria-labelledby="filename">
+        <p class="comparison">HEAD → Working tree</p>
+        <p id="module-name"></p><h2 id="filename"></h2>
+        <div class="toolbar"><span class="diff-label" id="view-label">Diff</span><button class="action" id="mark"></button></div>
+        <div class="diff" id="diff" aria-label="Illustrative file comparison"></div>
+        <p class="legend" id="legend"></p>
+      </section>
+    </div>
+  </div>
+  <div class="demo-actions"><span>Try the sample</span><button id="change" class="action">Simulate a file change</button><button id="reset" class="action">Reset sample</button></div>
+  <p id="message" role="status"></p>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const groups = ["cloud.google.com/go/auth", "github.com/jackc/pgx/v5"];
+  // Illustrative filenames and short excerpts for comparing the three interactions.
+  const files = [
+    [0,"auth.go","M","token := cached","token := cached.Clone()"],
+    [0,"credentials/detect.go","M","project := opts.ProjectID","project := strings.TrimSpace(opts.ProjectID)"],
+    [0,"credentials/filetypes.go","M","return kind","return strings.ToLower(kind)"],
+    [0,"credentials/idtoken/cache.go","A","","const cacheSize = 32"],
+    [0,"internal/retry.go","A","","const attempts = 3"],
+    [0,"credentials/doc.go","=","","// Package credentials provides authentication credentials."],
+    [1,"batch.go","M","limit := len(items)","limit := min(len(items), maxBatch)"],
+    [1,"conn.go","M","cfg := config","cfg := config.Copy()"],
+    [1,"rows.go","M","return rows.err","return errors.Join(rows.err, err)"],
+    [1,"doc.go","=","","// Package pgx provides a PostgreSQL driver."],
+  ].map(([group,path,status,before,after], id) => ({group,path,status,before,after,id}));
+  const explanations = {
+    checklist:"Check a box beside a filename when you finish reviewing it. Clicking the filename opens the diff.",
+    quiet:"Mark the open file reviewed above its diff. A small check appears beside its change status in the sidebar.",
+    unread:"A dot and bold filename mean unread. Opening a file clears its dot automatically. Mark it unread to revisit it.",
+  };
+  let design, selected, reviewed, opened, edits, expanded, allFiles;
+  const el = (tag, cls, content) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (content !== undefined) node.textContent = content;
+    return node;
+  };
+  const tracked = () => design === "unread" ? opened : reviewed;
+  const statusOf = f => edits.has(f.id) && f.status === "=" ? "M" : f.status;
+  function reset() {
+    selected = 1;
+    reviewed = new Set([0,6]);
+    opened = new Set([...reviewed,selected]);
+    edits = new Map();
+    expanded = new Set(groups);
+    allFiles = false;
+    $("filter").value = "";
+    $("message").textContent = "";
+    render();
+  }
+  function chooseDesign() {
+    const hash = location.hash.slice(1);
+    design = Object.hasOwn(explanations,hash) ? hash : "checklist";
+    $("message").textContent = "";
+    render();
+  }
+  function toggle(id) {
+    const set = tracked();
+    if (set.has(id)) set.delete(id);
+    else {
+      set.add(id);
+      if (design !== "unread") opened.add(id);
+    }
+    render();
+  }
+  function openFile(id) {
+    selected = id;
+    opened.add(id);
+    $("message").textContent = "";
+    render();
+    $("open-" + id).focus({preventScroll:true});
+  }
+  function fileRow(f) {
+    const current = f.id === selected;
+    const done = tracked().has(f.id);
+    const row = el("div", "row" + (current ? " current" : "") + (!done && design === "unread" ? " is-unread" : ""));
+    if (design === "checklist") {
+      const target = el("label","check-target");
+      const mark = el("input");
+      mark.type = "checkbox";
+      mark.id = "check-" + f.id;
+      mark.checked = done;
+      mark.setAttribute("aria-label","Reviewed: " + f.path);
+      target.title = done ? "Mark as needing review" : "Mark reviewed";
+      mark.onchange = () => { toggle(f.id); $(mark.id).focus({preventScroll:true}); };
+      target.append(mark);
+      row.append(target);
+    }
+    const btn = el("button","file");
+    btn.id = "open-" + f.id;
+    if (current) btn.setAttribute("aria-current","true");
+    const status = statusOf(f);
+    const state = design === "unread" ? (done ? "Read" : "Unread") : (done ? "Reviewed" : "Needs review");
+    btn.title = state;
+    btn.setAttribute("aria-label",f.path + ", " + ({M:"modified", A:"added", "=":"unchanged"})[status] + ", " + state);
+    if (design === "unread") btn.append(el("span","read-dot"));
+    btn.append(el("span","path",f.path));
+    if (design === "quiet" && done) btn.append(el("span","mark-icon","✓"));
+    const flag = el("span","status",status);
+    flag.dataset.status = status;
+    btn.append(flag);
+    btn.onclick = () => openFile(f.id);
+    row.append(btn);
+    return row;
+  }
+  function renderTree() {
+    const tree = $("tree");
+    tree.replaceChildren();
+    const changed = files.filter(f => statusOf(f) !== "=");
+    const scope = allFiles ? files : changed;
+    const shown = scope.filter(f => (groups[f.group] + "/" + f.path).toLowerCase().includes($("filter").value.trim().toLowerCase()));
+    $("progress").textContent = scope.filter(f => tracked().has(f.id)).length + " of " + scope.length + (allFiles ? " files " : " changed files ") + (design === "unread" ? "read" : "reviewed");
+    $("changed").textContent = "Changed " + changed.length;
+    $("changed").setAttribute("aria-pressed",String(!allFiles));
+    $("all").setAttribute("aria-pressed",String(allFiles));
+    for (const [i,name] of groups.entries()) {
+      const subset = shown.filter(f => f.group === i);
+      if (!subset.length) continue;
+      const group = el("details","module");
+      group.open = expanded.has(name) || !!$("filter").value.trim();
+      const summary = el("summary",null,name);
+      summary.append(el("small",null,String(subset.length)));
+      group.append(summary,...subset.map(fileRow));
+      group.ontoggle = () => {
+        if (!group.isConnected || $("filter").value.trim()) return;
+        if (group.open) expanded.add(name);
+        else expanded.delete(name);
+      };
+      tree.append(group);
+    }
+    if (!shown.length) tree.append(el("p","tree-empty","No matching files."));
+  }
+  function renderFile() {
+    const f = files[selected];
+    $("filename").textContent = f.path;
+    $("module-name").textContent = groups[f.group];
+    const done = tracked().has(f.id);
+    const mark = $("mark");
+    mark.textContent = design === "unread" ? (done ? "Mark unread" : "Mark read") : (done ? "✓ Reviewed" : "Mark reviewed");
+    if (design === "unread") mark.removeAttribute("aria-pressed");
+    else mark.setAttribute("aria-pressed",String(done));
+    const status = statusOf(f);
+    $("view-label").textContent = status === "=" ? "Full file" : "Diff";
+    const diff = $("diff");
+    diff.replaceChildren();
+    const from = status === "A" ? 0 : 38;
+    const to = status === "A" ? 1 : 38;
+    const edit = edits.get(f.id) || 0;
+    const before = f.status === "=" ? f.after : f.before;
+    function line(old, next, text, cls, sign) {
+      const row = el("div","line " + cls);
+      row.append(el("i",null,old),el("i",null,next),el("code",null,sign + " " + text));
+      diff.append(row);
+    }
+    if (status !== "=") diff.append(el("div","hunk","@@ -" + from + "," + (status === "A" ? 0 : 1) + " +" + to + "," + (edit ? 2 : 1) + " @@"));
+    if (status === "M") line(from,"",before,"del","−");
+    line("",to,f.after,status === "=" ? "" : "add",status === "=" ? " " : "+");
+    if (edit) line("",to+1,"// Revision " + (edit + 1),"add","+");
+    $("legend").textContent = design === "unread" ? "● Unread     ·     Plain filename: read" : design === "quiet" ? "✓ Reviewed     ·     No check: needs review" : "Checked files count toward your review progress.";
+  }
+  function render() {
+    for (const choice of $("choices").children) choice.setAttribute("aria-pressed",String(choice.dataset.design === design));
+    $("explanation").textContent = explanations[design];
+    renderTree();
+    renderFile();
+  }
+  $("choices").onclick = e => {
+    const next = e.target.dataset.design;
+    if (next) location.hash = next;
+  };
+  $("mark").onclick = () => toggle(selected);
+  $("filter").oninput = renderTree;
+  $("changed").onclick = () => { allFiles=false; renderTree(); };
+  $("all").onclick = () => { allFiles=true; renderTree(); };
+  $("change").onclick = () => {
+    edits.set(selected,(edits.get(selected) || 0) + 1);
+    reviewed.delete(selected);
+    opened.delete(selected);
+    render();
+    $("message").textContent = files[selected].path + " changed. " + (design === "unread" ? "It’s unread again." : "It needs review again.");
+  };
+  $("reset").onclick = reset;
+  window.addEventListener("hashchange",chooseDesign);
+  design = Object.hasOwn(explanations,location.hash.slice(1)) ? location.hash.slice(1) : "checklist";
+  reset();
+</script>
+</body>
+</html>

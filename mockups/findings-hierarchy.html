@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Findings layouts · vendorseal</title>
+<style>
+:root{color-scheme:light;--ink:#203048;--muted:#58697b;--line:#dce2e8;--wash:#f4f7f9;--link:#2556a1;--mono:ui-monospace,SFMono-Regular,Consolas,monospace;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);background:white}
+*{box-sizing:border-box}
+body,h1,h2,h3,p{margin:0}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid #3773b4;outline-offset:3px}
+button{background:white;border:1px solid #c5d0dc;border-radius:4px;padding:4px 9px;font-size:12px;font-weight:600}
+button:hover,select:hover{border-color:#899aaa}
+.mast{display:flex;align-items:center;gap:16px;flex-wrap:wrap;background:#203752;color:white;padding:10px clamp(16px,4vw,48px)}
+.mast b{font-size:21px;letter-spacing:-.06em}
+.mast label{display:flex;align-items:center;gap:8px;font-size:12px;color:#dce7f1;border-left:1px solid #617285;padding-left:16px}
+.mast select{font-size:13px;border:1px solid #687d93;color:white;border-radius:4px;padding:4px 6px;background:#2c4662}
+main{max-width:1180px;margin:auto;padding:21px clamp(14px,4vw,42px) 48px}
+.comparison,.title,.filters,.switch,.views,.head,.filehead,.flag{display:flex;align-items:center}
+.comparison{justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px}
+.comparison span:first-child{font-family:var(--mono)}
+h1{font-size:30px;letter-spacing:-.05em;line-height:1.15;margin:7px 0 16px}
+.vulns{border-block:1px solid var(--line);margin-bottom:20px}
+summary{cursor:pointer}
+.vulns summary,.flags summary{list-style:none;display:flex;align-items:center;gap:9px}
+summary::-webkit-details-marker{display:none}
+.vulns summary::before,.flags summary::before{content:"";width:6px;height:6px;flex:none;border:solid #647587;border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 2px}
+.vulns[open]>summary::before,.flags[open]>summary::before{transform:rotate(135deg)}
+.vulns summary{font-weight:650;font-size:15px;padding:10px 0}
+.vulns p{color:var(--muted);font-size:13px;padding:0 0 10px 20px}
+.vulns small{border-radius:1em;background:#e6ebf0;margin-left:auto;padding:0 7px;font-size:12px}
+.title{gap:10px;flex-wrap:wrap}
+h2{font-size:19px;letter-spacing:-.035em}
+.count,.legend{color:var(--muted);font-size:12px}
+.filters{gap:8px;flex-wrap:wrap;margin:8px 0 15px}
+.switch{border:1px solid #d5dfe8;background:#edf1f5;padding:2px;border-radius:5px}
+.switch button{border:1px solid transparent;background:transparent;color:var(--muted);padding:3px 8px;white-space:nowrap}
+.switch [aria-pressed=true]{color:var(--ink);background:white;border-color:#c8d3dd;box-shadow:0 1px 2px #172c4412}
+.filters select{padding:5px;border:1px solid #c7d2dc;border-radius:4px;background:white;max-width:100%;font-size:12px}
+.filters label,.order{color:var(--muted);font-size:12px;display:inline-flex;align-items:center;gap:4px}
+.filters .order{margin-left:auto}
+input[type=checkbox]{accent-color:#536c85}
+.views{gap:14px;border-bottom:1px solid var(--line);margin-top:6px}
+.views button{border:0;border-bottom:2px solid transparent;border-radius:0;color:var(--muted);font-size:14px;padding:5px 2px}
+.views [aria-pressed=true]{border-bottom-color:var(--link);color:var(--ink)}
+.views small{font-weight:500}
+.flags{border-block:1px solid var(--line);margin:4px 0 18px}
+.flags summary{padding:8px 0;font-size:13px;font-weight:640}
+.flags summary small{font-size:12px;color:var(--muted);font-weight:450}
+.flags .groups{padding:0 0 8px 17px}
+.file{margin-top:20px;min-width:0}
+.filehead{gap:6px;align-items:baseline;line-height:1.45;margin:0 0 6px}
+h3{font:650 13px/1.5 var(--mono);overflow-wrap:anywhere;min-width:0}
+.dir{color:var(--muted);font-weight:450}
+.flag{gap:10px;padding:5px 6px;flex-wrap:wrap;border-bottom:1px solid #e8ecf0}
+.flag code{font:12px/1.45 var(--mono);color:#40536a;overflow-wrap:anywhere;min-width:0}
+.flagloc{display:inline-flex;align-items:center;gap:5px;font:600 12px var(--mono);white-space:nowrap;color:#755014}
+.pennant{display:inline-block;width:10px;height:11px;background:#a06a14;clip-path:polygon(0 0,100% 12%,17% 66%,17% 100%,0 100%);flex:none}
+.action{margin-left:auto;background:transparent;border-color:transparent;color:#4b6176;white-space:nowrap}
+.action:hover{border-color:#c8d3dd}
+.thread{--rail:#ceaa53;--range:#654800;border-bottom:1px solid var(--line);margin-bottom:7px}
+.thread.ai{--rail:#6984a3;--range:#355575}
+.head{gap:6px;padding:5px 7px 5px 10px;flex-wrap:wrap}
+.range{color:var(--range);font:600 12px/1.6 var(--mono)}
+.badge{color:#344f70;background:#dce8f5;font:600 11px/1.5 var(--mono);border-radius:4px;padding:0 5px}
+.status{color:#34664d;font-size:12px}
+.code{display:grid;grid-template-columns:3ch 3ch 1.4ch minmax(0,1fr);gap:.6ch;font:12px/1.65 var(--mono);padding:0 6px;color:#40536a}
+.code span{text-align:right;color:var(--muted)}
+.code code{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.code.add{background:#e8f5ed}.code.del{background:#ffedeb}
+.code.add .mark{color:#17613c}.code.del .mark{color:#983f46}
+.comment{border-left:3px solid var(--rail);padding:6px 10px 8px;font-size:14px;line-height:1.5}
+.more{color:var(--link);background:transparent;border:0;padding:2px 8px;font-size:12px;font-weight:500}
+.empty{font-size:14px;color:var(--muted);margin:20px 0}
+footer{font-size:12px;color:var(--muted);margin-top:26px}
+[hidden]{display:none!important}
+@media(max-width:670px){main{padding-top:16px}.comparison{font-size:11px}.filters .order{margin-left:0}.filters{gap:7px}.flag code{flex:1 1 11ch}.flag .action{padding:3px 4px}.file{margin-top:16px}}
+</style>
+</head>
+<body>
+<header class="mast"><b>vendorseal</b><label>Layout <select id="layout" aria-label="Compare Findings layouts">
+<option value="compact">A · Compact flags</option><option value="file">B · Group by file</option><option value="views">C · Notes and flags views</option>
+</select></label></header>
+<main>
+<div class="comparison"><span>HEAD → Working tree</span><span>Base: generated · Working tree: generated</span></div>
+<h1>Findings</h1>
+<details class="vulns"><summary>Known vulnerabilities <small>0</small></summary><p>No known vulnerabilities found in the sample project scan.</p></details>
+<div class="title"><h2>Review notes</h2><span class="count" id="count"></span></div>
+<div class="views" id="views" role="group" aria-label="Review item type" hidden></div>
+<div class="filters">
+<div id="scope" class="switch" role="group" aria-label="File scope"></div>
+<select id="module" aria-label="Filter by module"><option value="">All modules</option></select>
+<div id="status" class="switch" role="group" aria-label="Note status"></div>
+<label id="author"><input id="human" type="checkbox"> Human-written only</label>
+<div id="order" class="order">Sort by <div id="sort" class="switch" role="group" aria-label="Sort notes by"></div></div>
+</div>
+<div id="content"></div>
+<footer>Sample review · Changes in this preview last until you reload.</footer>
+</main>
+<script>
+const moduleName = "cloud.google.com/go/auth";
+const paths = ["credentials/compute.go", "credentials/filetypes.go", "credentials/idtoken/compute.go", "internal/internal.go"];
+const flags = [
+  {file:1, line:38, old:true, text:"switch fileType {"},
+  {file:2, line:55, text:"},"},
+  {file:2, line:61, text:"format ComputeTokenFormat"},
+  {file:2, line:69, text:'v.Set("format", "full")'},
+  {file:3, line:100, text:"parsed, ok := parsedKey.(crypto.Signer)"}
+];
+const notes = [
+  {file:0, line:78, label:"Lines 78–83", rows:[[0,78,"", 'v.Set("binding-enforcement", "on")'],[0,79,"","if audience != \"\" {"],[0,80,"",'    v.Set("audience", audience)'],[0,81,"","}"],[0,82,"","req.URL.RawQuery = v.Encode()"],[0,83,"","return client.Do(req)"]], comment:"Should binding enforcement depend on the transport selected above?", time:1},
+  {file:1, line:38, old:true, label:"Base line 38", rows:[[38,0,"−","switch fileType {"]], comment:"Where do we reject an unsupported credential type now?", time:4},
+  {file:1, line:157, label:"Lines 157–158", tool:"Codex", rows:[[0,157,"+","provider := newTokenProvider(cfg)"],[0,158,"+","return withTrustBoundary(provider), nil"]], comment:"The earlier return for self-signed tokens skips this wrapper. Should that path apply the same restriction?", time:3},
+  {file:3, line:100, label:"Line 100", rows:[[0,100,"+","parsed, ok := parsedKey.(crypto.Signer)"]], comment:"The caller checks the conversion before using the signer.", resolved:true, time:2}
+];
+const byId = id => document.getElementById(id);
+function escapeHTML(value) {
+  const chars = {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"};
+  return String(value).replace(/[&<>"']/g, char => chars[char]);
+}
+byId("module").add(new Option(moduleName, moduleName));
+const layouts = ["compact", "file", "views"];
+const startLayout = new URLSearchParams(location.search).get("layout");
+byId("layout").value = layouts.includes(startLayout) ? startLayout : "compact";
+let status = "open", view = "notes", scope = "all", sort = "location";
+let flagsOpen; // An explicit choice takes precedence over the filtered default.
+const lastFile = 2; // The sample reviewer last visited credentials/idtoken/compute.go.
+const expanded = new Set();
+
+function switcher(where, choices, current) {
+  byId(where).innerHTML = choices.map(([value, label]) =>
+    `<button data-${where}="${value}" aria-pressed="${value === current}">${escapeHTML(label)}</button>`).join("");
+}
+function visibleFile(item) {
+  return (scope === "all" || lastFile === item.file) &&
+    (!byId("module").value || byId("module").value === moduleName);
+}
+function row([old, working, mark, text]) {
+  const change = mark === "+" ? " add" : mark === "−" ? " del" : "";
+  return `<div class="code${change}"><span>${old || ""}</span><span>${working || ""}</span>
+    <span class="mark">${mark}</span><code>${escapeHTML(text)}</code></div>`;
+}
+function note(item) {
+  const id = notes.indexOf(item), long = item.rows.length > 5, open = expanded.has(id);
+  const rows = long && !open ? item.rows.slice(0, 2) : item.rows;
+  const moreLabel = open ? "Show fewer lines" : "Show " + (item.rows.length - 2) + " more lines";
+  const disclosure = long ? `<button class="more" data-expand="${id}" aria-expanded="${open}">${moreLabel}</button>` : "";
+  return `<article class="thread${item.tool ? " ai" : ""}">
+    <header class="head"><span class="range">${escapeHTML(item.label)}</span>
+      ${item.tool ? '<span class="badge">' + item.tool + '</span>' : ""}
+      ${item.resolved ? '<span class="status">Resolved</span>' : ""}
+      <button class="action" data-resolve="${id}">${item.resolved ? "Reopen" : "Resolve"}</button></header>
+    ${rows.map(row).join("")}${disclosure}<p class="comment">${escapeHTML(item.comment)}</p></article>`;
+}
+function flag(item) {
+  const label = (item.old ? "Base line " : "Line ") + item.line;
+  return `<div class="flag"><span class="flagloc"><i class="pennant" aria-hidden="true"></i> ${label}</span>
+    <code>${escapeHTML(item.text)}</code><button class="action" data-write="${flags.indexOf(item)}">Write note</button></div>`;
+}
+function fileGroup(file, html) {
+  const path = paths[file], slash = path.lastIndexOf("/") + 1;
+  return `<section class="file"><div class="filehead"><h3><span class="dir">${moduleName}/${escapeHTML(path.slice(0, slash))}</span>${escapeHTML(path.slice(slash))}</h3></div>${html}</section>`;
+}
+function list(items) {
+  let html = "", last, group = "";
+  for (const item of items) {
+    if (item.file !== last && group) {
+      html += fileGroup(last, group);
+      group = "";
+    }
+    group += item.rows ? note(item) : flag(item);
+    last = item.file;
+  }
+  return html + (group ? fileGroup(last, group) : "");
+}
+function byLine(a, b) {
+  return a.file - b.file || a.line - b.line || Number(Boolean(b.old)) - Number(Boolean(a.old));
+}
+function render() {
+  const layout = byId("layout").value, separate = layout === "views", flagsView = separate && view === "flags";
+  const scopedNotes = notes.filter(visibleFile), scopedFlags = flags.filter(visibleFile);
+  const shownNotes = scopedNotes.filter(n =>
+    (status === "all" || Boolean(n.resolved) === (status === "resolved")) && (!byId("human").checked || !n.tool));
+  const shownFlags = flagsView || status !== "resolved" ? scopedFlags : [];
+
+  byId("views").hidden = !separate;
+  switcher("views", [["notes", "Notes " + scopedNotes.length], ["flags", "Flags " + scopedFlags.length]], view);
+  switcher("scope", [["all", "All files"], ["file", "This file"]], scope);
+  byId("scope").querySelector('[data-scope="file"]').title = "Last opened: " + paths[lastFile];
+  byId("status").hidden = byId("author").hidden = flagsView;
+  byId("order").hidden = flagsView || layout === "file";
+  switcher("sort", [["location", "File and line"], ["date", "Newest first"]], sort);
+  switcher("status", [["open", "Open"], ["resolved", "Resolved"], ["all", "All"]], status);
+  byId("count").textContent = flagsView ? scopedFlags.length + " flagged for follow-up" :
+    shownNotes.length + (status === "all" ? "" : " " + status) + " of " + notes.length + " notes";
+
+  if (sort === "date" && layout !== "file") shownNotes.sort((a, b) => b.time - a.time);
+  else shownNotes.sort(byLine);
+  shownFlags.sort(byLine);
+  let html = "";
+  if (layout === "compact" && shownFlags.length) {
+    const nfiles = new Set(shownFlags.map(f => f.file)).size;
+    const count = shownFlags.length + " in " + nfiles + (nfiles === 1 ? " file" : " files");
+    const open = flagsOpen ?? (shownNotes.length === 0);
+    html = `<details class="flags" id="flag-disclosure"${open ? " open" : ""}>
+      <summary>Flagged for follow-up <small>· ${count}</small></summary><div class="groups">${list(shownFlags)}</div></details>`;
+  }
+  const visible = layout === "file" ? [...shownFlags, ...shownNotes].sort(byLine) : flagsView ? shownFlags : shownNotes;
+  const empty = flagsView ? "No flagged lines in this scope." : "No notes match these filters.";
+  byId("content").innerHTML = html + (visible.length ? list(visible) : '<p class="empty">' + empty + '</p>');
+  const disclosure = byId("flag-disclosure");
+  disclosure?.querySelector("summary").addEventListener("click", () => { flagsOpen = !disclosure.open; });
+}
+
+function control(attr, value) {
+  return document.querySelector('[data-' + attr + '="' + value + '"]');
+}
+document.addEventListener("click", event => {
+  const b = event.target.closest("button");
+  if (!b) return;
+  for (const key of ["scope", "sort", "views", "status"]) {
+    if (!b.dataset[key]) continue;
+    const value = b.dataset[key];
+    if (key === "scope") scope = value;
+    if (key === "sort") sort = value;
+    if (key === "views") view = value;
+    if (key === "status") status = value;
+    render();
+    control(key, value).focus({preventScroll:true});
+    return;
+  }
+  if (b.hasAttribute("data-expand")) {
+    const id = Number(b.dataset.expand);
+    if (expanded.has(id)) expanded.delete(id);
+    else expanded.add(id);
+    render();
+    control("expand", id).focus({preventScroll:true});
+  }
+  if (b.hasAttribute("data-resolve")) {
+    const id = Number(b.dataset.resolve);
+    notes[id].resolved = !notes[id].resolved;
+    render();
+    (control("resolve", id) || control("status", status)).focus({preventScroll:true});
+  }
+  if (b.hasAttribute("data-write")) {
+    const index = Number(b.dataset.write), f = flags[index];
+    const text = prompt("Note for " + paths[f.file] + " · line " + f.line);
+    if (!text?.trim()) return;
+    notes.push({...f, label:(f.old ? "Base line " : "Line ") + f.line,
+      rows:[[f.old ? f.line : 0, f.old ? 0 : f.line, "", f.text]], comment:text.trim(), time:Date.now()});
+    flags.splice(index, 1);
+    render();
+    (control("resolve", notes.length - 1) || control("scope", scope)).focus({preventScroll:true});
+  }
+});
+for (const id of ["layout", "module", "human"]) {
+  byId(id).addEventListener("change", () => {
+    if (id === "layout") {
+      const url = new URL(location.href);
+      url.searchParams.set("layout", byId("layout").value);
+      try { history.replaceState(null, "", url); } catch { /* Local file viewers may restrict history access. */ }
+    }
+    render();
+  });
+}
+render();
+</script>
+</body>
+</html>

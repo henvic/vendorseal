@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>vendorseal</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="icon" href="/_vendorseal/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="/_vendorseal/style.css">
+  <script src="/_vendorseal/routes.js" defer></script>
+  <script src="/_vendorseal/modules.js" defer></script>
+  <script src="/_vendorseal/agents.js" defer></script>
+  <script src="/_vendorseal/app.js" defer></script>
+</head>
+<body>
+  <a id="skip-to-review" class="skip" href="#main">Skip to review</a>
+  <header class="mast">
+    <div class="brand"><img class="seal" src="/_vendorseal/favicon.svg" width="36" height="36" alt="">vendorseal</div>
+    <span class="project"><span id="project"></span> <span class="project-scope">Module dependencies</span></span>
+    <nav class="primary" aria-label="Review views">
+      <a id="modules-tab" aria-current="page">Modules</a>
+      <a id="agents-tab">Agents <span id="agents-state" hidden>Running</span></a>
+      <a id="findings-tab">Findings <span id="findings-count" hidden></span></a>
+      <button id="help-button" type="button" aria-label="Keyboard shortcuts and build details" title="Keyboard shortcuts and build details (?)" aria-haspopup="dialog" aria-controls="keyboard-shortcuts"><span aria-hidden="true">?</span></button>
+    </nav>
+  </header>
+  <div class="workspace">
+    <aside id="sidebar">
+      <div class="side-head">
+        <div>
+          <h2>Dependency files</h2>
+          <p id="review-progress" role="status" hidden></p>
+          <p id="comparison" hidden>Comparing the working tree with <code id="base"></code></p>
+        </div>
+        <button class="quiet mobile-only" id="tree-toggle" aria-expanded="false" aria-controls="file-browser">Show files</button>
+      </div>
+      <p id="review-error" role="alert" hidden></p>
+      <div id="file-browser">
+        <div class="switch" role="group" aria-label="File scope">
+          <button id="changed" aria-pressed="true">Changed <span id="changed-count"></span></button>
+          <button id="all" aria-pressed="false">All files <span id="all-count"></span></button>
+        </div>
+        <div class="search">
+          <span aria-hidden="true"></span>
+          <input id="filter" type="search" aria-label="Filter dependency files" placeholder="Filter files…" autocomplete="off">
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <label class="review-scope"><input id="review-scope" type="checkbox" class="review-check" aria-describedby="review-progress" disabled> All files in this scope reviewed</label>
+        <nav id="tree" aria-label="Modules and files"></nav>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <p id="warning" class="warning" role="status" hidden></p>
+      <div id="job-status" hidden>
+        <span id="job-message" role="status"></span>
+        <button type="button" class="quiet" id="job-notes">Open Findings</button>
+        <button type="button" class="quiet" id="cancel-job">Cancel review</button>
+      </div>
+      <div id="view" aria-busy="true"><p class="empty">Opening review…</p></div>
+    </main>
+  </div>
+  <dialog id="keyboard-shortcuts" aria-labelledby="shortcuts-title">
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <dl class="shortcuts">
+      <div><dt>Filter files</dt><dd><kbd>/</kbd></dd></div>
+      <div><dt>Move from the filter to its results</dt><dd><kbd>↓</kbd></dd></div>
+      <div><dt>Move between modules and files</dt><dd><kbd>↑</kbd> <kbd>↓</kbd></dd></div>
+      <div><dt>Open a file or toggle a module</dt><dd><kbd>Enter</kbd></dd></div>
+      <div><dt>Toggle Reviewed for the focused sidebar file</dt><dd><kbd>Space</kbd></dd></div>
+      <div><dt>Collapse the focused module</dt><dd><kbd>←</kbd> or <kbd>&lt;</kbd></dd></div>
+      <div><dt>Focus the review from the sidebar</dt><dd><kbd>→</kbd></dd></div>
+      <div><dt>Focus the current file or module in the sidebar</dt><dd><kbd>t</kbd></dd></div>
+      <div><dt>Switch between Modules, Agents and Findings</dt><dd><kbd>n</kbd></dd></div>
+      <div><dt>Save a note or toggle a line flag in the editor</dt><dd><kbd>Ctrl+Enter</kbd> / <kbd>⌘+Enter</kbd></dd></div>
+      <div><dt>Show keyboard shortcuts</dt><dd><kbd>?</kbd></dd></div>
+      <div><dt>Close this guide or leave the note editor</dt><dd><kbd>Esc</kbd></dd></div>
+    </dl>
+    <details id="build-details" open hidden>
+      <summary>Build details</summary>
+      <div class="build-version-row">
+        <code id="build-version"></code>
+        <button id="check-updates" type="button" class="quiet" title="Check GitHub Releases">Check for updates</button>
+      </div>
+      <div class="build-update-result">
+        <span id="update-status" role="status"></span>
+        <a id="github-releases" href="https://github.com/henvic/vendorseal/releases" target="_blank" rel="noopener noreferrer" hidden>GitHub releases ↗</a>
+      </div>
+      <dl class="build-fields">
+        <div id="build-revision-row" hidden><dt>Revision</dt><dd id="build-revision"></dd></div>
+        <div><dt>Go version</dt><dd id="build-go-version"></dd></div>
+        <div><dt>Platform</dt><dd id="build-platform"></dd></div>
+      </dl>
+    </details>
+    <p><button id="create-launch-link" type="button" class="quiet">Show launch link for another browser</button></p>
+    <p id="launch-link-result" role="status"></p>
+    <form method="dialog" class="dialog-actions"><button autofocus>Close</button></form>
+  </dialog>
+  <dialog id="review-scope-dialog" aria-labelledby="review-scope-title" aria-describedby="review-scope-description">
+    <h2 id="review-scope-title"></h2>
+    <p id="review-scope-description"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-review-scope" autofocus>Cancel</button>
+      <button type="button" id="confirm-review-scope" class="action"></button>
+    </div>
+  </dialog>
+  <dialog id="discard-draft" aria-labelledby="discard-title" aria-describedby="discard-description">
+    <h2 id="discard-title">Discard your draft?</h2>
+    <p id="discard-description">Your unsaved changes to this note will be lost.</p>
+    <div class="dialog-actions">
+      <button type="button" id="keep-editing" autofocus>Keep editing</button>
+      <button type="button" id="confirm-discard" class="danger">Discard draft</button>
+    </div>
+  </dialog>
+</body>
+</html>

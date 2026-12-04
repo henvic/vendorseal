@@ -1,0 +1,132 @@
+<div id="vs-dependency-designs">
+  <div class="viz-carousel" aria-label="Dependency explanation designs">
+    <section data-variant="Inline column" aria-label="Dependency column with an expandable import path"><div class="vs-window"></div></section>
+    <section data-variant="Module details" aria-label="Import path on the module page" hidden><div class="vs-window"></div></section>
+    <section data-variant="Import paths view" aria-label="Browse import paths within Modules" hidden><div class="vs-window"></div></section>
+  </div>
+</div>
+<style>
+  #vs-dependency-designs .vs-window {
+    --paper:light-dark(#fff,#18232f); --ink:light-dark(#203048,#e0e9f2);
+    --dim:light-dark(#53687b,#b2c2d0); --line:light-dark(#dce3e9,#3b4a58);
+    --mist:light-dark(#f4f7f9,#24313e); --blue:light-dark(#24569a,#a7ceff);
+    --tint:light-dark(#eef5fc,#21364a); --green:light-dark(#236744,#95d7ad);
+    --red:light-dark(#a63642,#f2a4ac); --mono:ui-monospace,SFMono-Regular,Consolas,monospace;
+    color:var(--ink); background:var(--paper); min-height:560px; container-type:inline-size;
+    border:1px solid var(--line); font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  #vs-dependency-designs .vs-window * {box-sizing:border-box}
+  #vs-dependency-designs .vs-bar {display:flex;align-items:center;gap:14px;background:#203752;color:#fff;padding:11px 18px;font-size:13px}
+  #vs-dependency-designs .vs-brand {font-size:17px;font-weight:700;letter-spacing:-.7px}
+  #vs-dependency-designs .vs-project {border-left:1px solid #6f859a;padding-left:13px;font:12px var(--mono);color:#e0eaf4;overflow-wrap:anywhere}
+  #vs-dependency-designs .vs-body {padding:19px clamp(12px,2.7%,28px)}
+  #vs-dependency-designs .vs-window :is(h2,h3,p) {margin:0;color:inherit}
+  #vs-dependency-designs .vs-window h2 {font:680 24px/1.25 inherit;font-family:inherit;font-weight:680;font-size:24px;line-height:1.25;letter-spacing:-.035em;overflow-wrap:anywhere}
+  #vs-dependency-designs .vs-window h3 {font:600 16px/1.35 inherit;font-family:inherit;font-weight:600;font-size:16px;line-height:1.35}
+  #vs-dependency-designs .vs-window .vs-sub {margin:6px 0 17px;color:var(--dim);font-size:13px}
+  #vs-dependency-designs .vs-window button {font:inherit;color:var(--blue);text-align:left;background:transparent;border:0;border-radius:3px;padding:3px 0}
+  #vs-dependency-designs .vs-window button:hover {text-decoration:underline}
+  #vs-dependency-designs .vs-window button:focus-visible {outline:2px solid var(--blue);outline-offset:2px}
+  #vs-dependency-designs .vs-window .vs-back {margin:0 0 10px}
+  #vs-dependency-designs .vs-table {border-spacing:0;border-collapse:collapse;width:100%;font-size:13px}
+  #vs-dependency-designs .vs-table th,#vs-dependency-designs .vs-table td {text-align:left;padding:8px 7px;border:0;border-bottom:1px solid var(--line);overflow-wrap:anywhere;vertical-align:middle}
+  #vs-dependency-designs .vs-table th {background:var(--mist);color:var(--dim);font-weight:600;font-size:12px}
+  #vs-dependency-designs .vs-table .vs-number {text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #vs-dependency-designs .vs-add {color:var(--green)} #vs-dependency-designs .vs-del {color:var(--red)}
+  #vs-dependency-designs .vs-mono,#vs-dependency-designs .vs-window button.vs-module {font:12px/1.5 var(--mono)}
+  #vs-dependency-designs .vs-table tr.vs-open td {background:var(--tint)}
+  #vs-dependency-designs .vs-table td.vs-expanded {padding:12px 14px 14px;border-left:3px solid var(--blue)}
+  #vs-dependency-designs .vs-section {border-top:1px solid var(--line);margin-top:15px;padding-top:14px}
+  #vs-dependency-designs .vs-evidence .vs-meta {font-size:12px;color:var(--dim);margin:3px 0 10px}
+  #vs-dependency-designs .vs-route {list-style:none;padding:0;margin:0}
+  #vs-dependency-designs .vs-route li {position:relative;display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;align-items:baseline;color:var(--ink);font:12px/1.45 var(--mono);overflow-wrap:anywhere;padding-block:4px}
+  #vs-dependency-designs .vs-route li::before {content:"";box-sizing:border-box;width:8px;height:8px;border:1.5px solid var(--dim);border-radius:50%;margin-left:3px;background:var(--paper);align-self:center;z-index:1}
+  #vs-dependency-designs .vs-route li:last-child::before {background:var(--blue);border-color:var(--blue)}
+  #vs-dependency-designs .vs-route li:not(:last-child)::after {content:"";position:absolute;left:6.5px;top:50%;height:100%;border-left:1px solid var(--line)}
+  #vs-dependency-designs .vs-compare {display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:0 0 12px}
+  #vs-dependency-designs .vs-compare button {padding:5px 9px;border:1px solid var(--line);color:var(--dim)}
+  #vs-dependency-designs .vs-compare button[aria-pressed=true] {border-color:var(--blue);background:var(--tint);color:var(--blue)}
+  #vs-dependency-designs .vs-split {display:grid;grid-template-columns:minmax(170px,32%) 1fr;border-top:1px solid var(--line)}
+  #vs-dependency-designs .vs-split .vs-list {padding:8px 0;border-right:1px solid var(--line)}
+  #vs-dependency-designs .vs-split .vs-list button {display:block;width:100%;border-radius:0;padding:9px 10px;overflow-wrap:anywhere}
+  #vs-dependency-designs .vs-split .vs-list button[aria-pressed=true] {background:var(--tint);border-left:3px solid var(--blue);padding-left:7px}
+  #vs-dependency-designs .vs-side-detail {padding:12px 16px;min-width:0}
+  #vs-dependency-designs summary {color:var(--blue);font-size:14px;font-weight:600;padding:5px 0}
+  #vs-dependency-designs details .vs-evidence {padding:5px 0 0 17px}
+  #vs-dependency-designs .vs-section .vs-muted {color:var(--dim);font-size:13px;margin-top:5px}
+  @container(max-width:600px) {
+    #vs-dependency-designs .vs-project {font-size:11px}
+    #vs-dependency-designs .vs-table .vs-number {display:none}
+    #vs-dependency-designs .vs-body {padding-inline:10px}
+    #vs-dependency-designs .vs-table th,#vs-dependency-designs .vs-table td {padding-inline:4px}
+    #vs-dependency-designs .vs-split {grid-template-columns:1fr}
+    #vs-dependency-designs .vs-split .vs-list {display:grid;grid-template-columns:1fr 1fr;border:0;border-bottom:1px solid var(--line)}
+    #vs-dependency-designs .vs-split .vs-side-detail {padding-inline:4px}
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById("vs-dependency-designs");
+  const repo = "github.com/henvic/pgxtutorial";
+  const rows = [
+    {name:"github.com/cespare/xxhash/v2", version:"v2.3.0 (new)", where:44, added:"+906", deleted:"0", chain:[repo,"go.opentelemetry.io/otel/attribute","go.opentelemetry.io/otel/attribute/internal/xxhash","github.com/cespare/xxhash/v2"]},
+    {name:"github.com/exaring/otelpgx", version:"v0.9.0 → v0.14.0", where:6, direct:true, added:"+637", deleted:"−229", chain:[repo+"/internal/database","github.com/exaring/otelpgx"]},
+    {name:"github.com/jackc/pgx/v5", version:"v5.7.4 → v5.9.2", where:11, direct:true, added:"+3,451", deleted:"−1,047", chain:[repo+"/internal/database","github.com/jackc/pgx/v5"]},
+    {name:"golang.org/x/sync", version:"v0.13.0 → v0.24.0", where:76, added:"+45", deleted:"−19", tool:true, chain:["golang.org/x/vuln/cmd/govulncheck","golang.org/x/telemetry","golang.org/x/sync/errgroup"]}
+  ];
+  const kind = row => row.direct ? "Direct" : "Indirect";
+  function evidence(row) {
+    return '<div class="vs-evidence"><h3>Shortest import path</h3><p class="vs-meta">Working tree · '+kind(row)+' requirement · go.mod:'+row.where+(row.tool?' · From a Go tool':'')+'</p>'+
+      '<ol class="vs-route" aria-label="Packages in import order">'+row.chain.map(p=>'<li>'+p+'</li>').join("")+'</ol></div>';
+  }
+  root.querySelectorAll("[data-variant]").forEach((section, index) => {
+    const box = section.firstElementChild;
+    box.innerHTML = '<div class="vs-bar"><span class="vs-brand">vendorseal</span><span class="vs-project">'+repo+'</span></div><div class="vs-body"></div>';
+    const body = box.lastElementChild;
+    let active = index === 2 ? 3 : 0, page = ["table","detail","paths"][index], expanded = 0;
+    const settings = {binary:false};
+    function render() {
+      const row = rows[active];
+      const heading = '<h2>Modules</h2><p class="vs-sub">HEAD → Working tree · 36 changed modules · 1,088 changed files</p>';
+      if (page === "detail") {
+        body.innerHTML = '<button class="vs-back" data-go="table">← Modules</button><h2>'+row.name+'</h2><p class="vs-sub">'+row.version+' · '+kind(row)+' dependency</p>'+
+          '<div class="vs-section"><details open><summary>Why this module?</summary>'+evidence(row)+'</details></div>'+
+          '<div class="vs-section"><h3>Capabilities</h3><p class="vs-muted">New capabilities · All capabilities</p></div>';
+      } else {
+        const viewSwitch = index === 2 ? '<div class="vs-compare" aria-label="Modules view"><button data-go="table" aria-pressed="'+(page==="table")+'">Overview</button><button data-go="paths" aria-pressed="'+(page==="paths")+'">Import paths</button></div>' : '';
+        if (page === "paths") {
+          body.innerHTML = heading+viewSwitch+'<div class="vs-split"><div class="vs-list">'+rows.map((r,i)=>'<button class="vs-module" data-pick="'+i+'" aria-pressed="'+(i===active)+'">'+r.name+'</button>').join("")+'</div><div class="vs-side-detail" aria-live="polite">'+evidence(row)+'</div></div>';
+        } else {
+          const inline = index===0;
+          body.innerHTML = heading+viewSwitch+'<table class="vs-table"><thead><tr><th>Module</th><th>Version</th>'+(inline?'<th>'+(settings.binary?'Direct':'Dependency')+'</th>':'')+'<th class="vs-number">Lines added</th><th class="vs-number">Lines deleted</th></tr></thead><tbody>'+
+            rows.map((r,i)=>{
+              const open = inline && expanded===i;
+              return '<tr class="'+(open?'vs-open':'')+'"><td><button class="vs-module" data-open="'+i+'">'+r.name+'</button></td><td class="vs-mono">'+r.version+'</td>'+
+                (inline?'<td><button aria-expanded="'+open+'" aria-label="Why '+r.name+' is a '+kind(r).toLowerCase()+' dependency" data-why="'+i+'">'+(open?'▾ ':'▸ ')+(settings.binary?(r.direct?'Yes':'No'):kind(r))+'</button></td>':'')+
+                '<td class="vs-number vs-mono vs-add">'+r.added+'</td><td class="vs-number vs-mono '+(r.deleted==="0"?'':'vs-del')+'">'+r.deleted+'</td></tr>'+
+                (open?'<tr><td class="vs-expanded" colspan="5">'+evidence(r)+'</td></tr>':'');
+            }).join("")+'</tbody></table>';
+        }
+      }
+    }
+    body.addEventListener("click", e => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      const d = b.dataset;
+      if (d.go) page = d.go;
+      if (d.open !== undefined) { active = Number(d.open); page = "detail"; }
+      if (d.pick !== undefined) active = Number(d.pick);
+      if (d.why !== undefined) expanded = expanded===Number(d.why) ? -1 : Number(d.why);
+      render();
+      const selector = d.open !== undefined ? ".vs-back" : d.why !== undefined ? '[data-why="'+d.why+'"]' :
+        d.pick !== undefined ? '[data-pick="'+d.pick+'"]' : '[data-go="'+d.go+'"],[data-open="'+active+'"]';
+      body.querySelector(selector)?.focus({preventScroll:true});
+    });
+    render();
+    if(index===0 && globalThis.Tweak) {
+      const tweak = new Tweak({container:section,onChange:render});
+      tweak.addToggle(settings,"binary",{label:"Use Direct with Yes / No"});
+    }
+  });
+})();
+</script>

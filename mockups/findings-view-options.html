@@ -1,0 +1,193 @@
+<section id="vs-findings-options" aria-label="Findings for pgxtutorial">
+  <style>
+    #vs-findings-options {
+      color-scheme: light dark;
+      --paper: light-dark(#fff, #1a2532);
+      --ink: light-dark(#203048, #e1e9f1);
+      --muted: light-dark(#59697b, #afbdcc);
+      --edge: light-dark(#dce2e8, #405063);
+      --wash: light-dark(#edf1f5, #2a3848);
+      --blue: light-dark(#2556a1, #a4caff);
+      --tint: light-dark(#e5effb, #253d58);
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      position: relative; container-type: inline-size; overflow-wrap: anywhere;
+      background: var(--paper); color: var(--ink);
+      font: 14px/1.5 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    #vs-findings-options * { box-sizing: border-box; }
+    #vs-findings-options [hidden] { display: none !important; }
+    #vs-findings-options :is(h1,h2,h3,p,fieldset) { margin: 0; }
+    #vs-findings-options .surface { padding: clamp(14px, 3cqi, 25px); }
+    #vs-findings-options .context { color: var(--muted); font: 12px/1.4 var(--mono); }
+    #vs-findings-options h1 { margin: 6px 0 16px; font-size: 24px; letter-spacing: -.035em; }
+    #vs-findings-options h2 { font-size: 17px; line-height: 1.4; }
+    #vs-findings-options .scan { margin: 6px 0 21px; padding: 9px 13px; border: 1px solid var(--edge); border-radius: 6px; color: var(--muted); font-size: 12px; }
+    #vs-findings-options .scan strong { margin-right: 8px; color: var(--ink); font: 600 12px/1.5 var(--mono); }
+    #vs-findings-options .scan p { margin-top: 4px; }
+    #vs-findings-options .titlebar, #vs-findings-options .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 10px; }
+    #vs-findings-options .titlebar { margin-bottom: 8px; }
+    #vs-findings-options .count, #vs-findings-options time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    #vs-findings-options button { font: inherit; color: inherit; }
+    #vs-findings-options .static-action, #vs-findings-options .trigger {
+      display: inline-flex; gap: 7px; align-items: center; padding: 4px 9px;
+      border: 1px solid var(--edge); border-radius: 5px; background: var(--paper);
+      color: var(--blue); font-size: 12px; font-weight: 600;
+    }
+    #vs-findings-options .trigger { margin-left: auto; }
+    #vs-findings-options .trigger[aria-expanded=true] { border-color: var(--blue); background: var(--tint); }
+    #vs-findings-options .arrow { width: 0; height: 0; border: 4px solid transparent; border-bottom: 0; border-top-color: currentColor; }
+    #vs-findings-options .trigger[aria-expanded=true] .arrow { transform: rotate(180deg); }
+    #vs-findings-options .seg { display: inline-flex; align-items: stretch; padding: 2px; background: var(--wash); border: 1px solid var(--edge); border-radius: 6px; }
+    #vs-findings-options .seg button { padding: 4px 9px; border: 1px solid transparent; border-radius: 4px; font-weight: 600; font-size: 12px; color: var(--muted); background: transparent; }
+    #vs-findings-options .seg button[aria-pressed=true] { border-color: var(--edge); background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px #172c4412; }
+    #vs-findings-options button:disabled { opacity: .48; }
+    #vs-findings-options .human { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
+    #vs-findings-options input { margin: 0; accent-color: var(--blue); }
+    #vs-findings-options .options { position: relative; }
+    #vs-findings-options .sheet { position: absolute; inset: 34px 0 auto auto; z-index: 1; width: min(282px, 100%); padding: 15px; border: 1px solid var(--edge); border-radius: 7px; box-shadow: 0 5px 16px #172c4426; background: var(--paper); }
+    #vs-findings-options fieldset { border: 0; padding: 0; min-width: 0; }
+    #vs-findings-options legend { padding: 0; margin-bottom: 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
+    #vs-findings-options fieldset + fieldset { margin-top: 13px; border-block-start: 1px solid var(--edge); padding-top: 4px; }
+    #vs-findings-options fieldset + fieldset legend { padding-right: 7px; }
+    #vs-findings-options .module { display: flex; align-items: baseline; gap: 8px; padding: 4px 1px; font: 12px/1.5 var(--mono); }
+    #vs-findings-options .module:first-of-type { font: inherit; }
+    #vs-findings-options .chip { display: inline-flex; gap: 8px; align-items: center; margin-top: 8px; max-width: 100%; padding: 3px 8px; border: 0; border-radius: 4px; background: var(--tint); color: var(--blue); font: 12px/1.5 var(--mono); }
+    #vs-findings-options .list { margin-top: 14px; }
+    #vs-findings-options h3 { margin: 13px 0 5px; font: 600 12px/1.5 var(--mono); }
+    #vs-findings-options .note { padding: 7px 10px; border-left: 2px solid #bd9441; border-bottom: 1px solid var(--edge); }
+    #vs-findings-options .note.ai { border-left-color: #7098c5; }
+    #vs-findings-options .note header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+    #vs-findings-options .line { color: light-dark(#78571e,#e5c688); font: 600 12px/1.5 var(--mono); }
+    #vs-findings-options .ai .line { color: var(--blue); }
+    #vs-findings-options .tool { background: var(--tint); color: var(--blue); padding: 0 5px; border-radius: 3px; font-size: 11px; }
+    #vs-findings-options .note p { margin-top: 3px; }
+    #vs-findings-options .undated { margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+    @container (max-width: 540px) {
+      #vs-findings-options .sheet { position: static; width: 100%; margin-top: 9px; box-shadow: none; }
+      #vs-findings-options .titlebar { gap: 6px 8px; }
+    }
+    @media (pointer: coarse) {
+      #vs-findings-options :is(.seg button,.trigger,.human,.module,.chip) { min-height: 44px; align-items: center; }
+      #vs-findings-options .sheet { top: 49px; }
+    }
+  </style>
+  <div class="surface">
+    <div class="context">HEAD → Working tree</div>
+    <h1>Findings</h1>
+    <h2>Known vulnerabilities</h2>
+    <div class="scan"><strong>github.com/henvic/pgxtutorial</strong> govulncheck · Working tree · darwin/arm64 · cgo disabled
+      <p>No known vulnerabilities found in the project scan.</p>
+    </div>
+    <div class="options">
+      <header class="titlebar">
+        <h2>Review notes</h2><span class="count" aria-live="polite"></span>
+        <span class="static-action">AI review all</span>
+        <button type="button" class="trigger" aria-expanded="true" aria-controls="vs-opts-sheet">View options <span class="arrow" aria-hidden="true"></span></button>
+      </header>
+      <div class="filters">
+        <div class="seg" role="group" aria-label="File scope">
+          <button type="button" data-all aria-pressed="true">All files</button><button type="button" disabled>This file</button>
+        </div>
+        <div class="seg" role="group" aria-label="Note status">
+          <button type="button" data-status="Open" aria-pressed="true">Open</button><button type="button" data-status="Resolved" aria-pressed="false">Resolved</button><button type="button" data-status="All" aria-pressed="false">All</button>
+        </div>
+        <label class="human"><input type="checkbox"> Human-written only</label>
+      </div>
+      <section id="vs-opts-sheet" class="sheet" aria-label="View options">
+        <fieldset><legend>Sort by</legend>
+          <div class="seg"><button type="button" data-sort="location" aria-pressed="true">File and line</button><button type="button" data-sort="newest" aria-pressed="false">Newest first</button></div>
+        </fieldset>
+        <fieldset><legend>Module</legend>
+          <label class="module"><input type="radio" name="vs-opts-module" value="" checked>All modules</label>
+          <label class="module"><input type="radio" name="vs-opts-module" value="cloud.google.com/go/auth">cloud.google.com/go/auth</label>
+          <label class="module"><input type="radio" name="vs-opts-module" value="github.com/jackc/pgx/v5">github.com/jackc/pgx/v5</label>
+        </fieldset>
+      </section>
+      <button type="button" class="chip" hidden><span></span><b aria-hidden="true">×</b></button>
+    </div>
+    <div class="list"></div>
+  </div>
+</section>
+<script>
+(() => {
+  const root = document.getElementById("vs-findings-options");
+  const one = selector => root.querySelector(selector);
+  const all = selector => [...root.querySelectorAll(selector)];
+  const sheet = one(".sheet"), trigger = one(".trigger"), chip = one(".chip");
+  const auth = "cloud.google.com/go/auth", pgx = "github.com/jackc/pgx/v5";
+  // Illustrative notes for trying the filters and sort. Empty dates model older notes.
+  const notes = [
+    [auth,"credentials/compute.go",78,"Lines 78–86","Where is the project ID set for this request?","",false,"2026-12-05"],
+    [auth,"credentials/compute.go",100,"Base line 100","Removed.","",false,""],
+    [auth,"credentials/compute.go",100,"Line 100","Added.","",false,""],
+    [auth,"credentials/detect.go",67,"Line 67","This looks suspicious.","",false,"2026-12-07"],
+    [auth,"credentials/filetypes.go",157,"Lines 157–170","Check whether the early return also needs the trust-boundary lookup.","Codex",false,"2026-12-06"],
+    [pgx,"pgconn/config.go",52,"Line 52","Does this default apply to a local socket connection?","",false,"2026-12-04"],
+    [auth,"credentials/detect.go",104,"Line 104","The fallback is covered by the existing test.","",true,"2026-12-06"],
+    [pgx,"pgconn/config.go",85,"Line 85","The timeout is inherited from the parent context.","Codex",true,"2026-12-05"]
+  ].map(([module,file,line,range,comment,tool,resolved,date]) => ({module,file,line,range,comment,tool,resolved,date}));
+  const state = {status:"Open", module:"", sort:"location", human:false};
+  function node(tag, name, text) {
+    const el = document.createElement(tag);
+    el.className = name;
+    el.textContent = text;
+    return el;
+  }
+  function showOptions(open) {
+    sheet.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+  }
+  function render() {
+    for (const key of ["status","sort"]) {
+      all("[data-" + key + "]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset[key] === state[key])));
+    }
+    all(".module input").forEach(input => { input.checked = input.value === state.module; });
+    one("[data-all]").setAttribute("aria-pressed", String(!state.module));
+    chip.hidden = !state.module;
+    chip.firstElementChild.textContent = state.module;
+    chip.setAttribute("aria-label", "Clear module filter " + state.module);
+    const rows = notes.filter(n => (!state.module || n.module === state.module) &&
+      (state.status === "All" || n.resolved === (state.status === "Resolved")) && (!state.human || !n.tool));
+    rows.sort((a,b) => (state.sort === "newest" && b.date.localeCompare(a.date)) ||
+      a.module.localeCompare(b.module) || a.file.localeCompare(b.file) || a.line - b.line);
+    one(".count").textContent = rows.length + " of " + notes.length;
+    const list = one(".list");
+    list.replaceChildren();
+    let previous = "", undated = false;
+    for (const n of rows) {
+      if (state.sort === "newest" && !n.date && !undated) {
+        list.append(node("p","undated","Undated notes")); undated = true; previous = "";
+      }
+      const path = n.module + "/" + n.file;
+      if (path !== previous) list.append(node("h3","",path));
+      previous = path;
+      const card = node("article","note" + (n.tool ? " ai" : ""),"");
+      const head = node("header","","");
+      head.append(node("span","line",n.range));
+      if (n.tool) head.append(node("span","tool",n.tool));
+      if (n.resolved) head.append(node("span","count-state","Resolved"));
+      if (state.sort === "newest" && n.date) {
+        const time = node("time","",new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric",timeZone:"UTC"}).format(new Date(n.date)));
+        time.dateTime = n.date; head.append(time);
+      }
+      card.append(head,node("p","",n.comment)); list.append(card);
+    }
+    if (!rows.length) list.append(node("p","","No review notes match these filters."));
+  }
+  trigger.onclick = () => showOptions(sheet.hidden);
+  for (const key of ["status","sort"]) {
+    all("[data-" + key + "]").forEach(button => { button.onclick = () => { state[key] = button.dataset[key]; render(); }; });
+  }
+  all(".module input").forEach(input => { input.onchange = () => { state.module = input.value; render(); }; });
+  one(".human input").onchange = e => { state.human = e.target.checked; render(); };
+  one("[data-all]").onclick = () => { state.module = ""; render(); };
+  chip.onclick = () => { state.module = ""; render(); trigger.focus(); };
+  document.addEventListener("pointerdown", e => {
+    if (!sheet.hidden && !sheet.contains(e.target) && !trigger.contains(e.target)) showOptions(false);
+  });
+  root.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !sheet.hidden) { e.preventDefault(); showOptions(false); trigger.focus(); }
+  });
+  render();
+})();
+</script>

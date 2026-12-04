@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dependency source header options</title>
+  <style>
+    #dependency-source-headers {
+      color-scheme: light dark;
+      --paper: light-dark(#fff, #172331);
+      --ink: light-dark(#20344c, #e1ebf5);
+      --muted: light-dark(#52667d, #acc0d4);
+      --line: light-dark(#d5dfe8, #415366);
+      color: var(--ink);
+      font: 14px/1.5 system-ui, sans-serif;
+    }
+    #dependency-source-headers * { box-sizing: border-box; }
+    #dependency-source-headers .examples {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+    #dependency-source-headers .scenario {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    #dependency-source-headers select {
+      color: var(--ink);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      padding: 6px;
+      font: inherit;
+    }
+    #dependency-source-headers figure { margin: 0; min-width: 0; }
+    #dependency-source-headers figcaption { margin-bottom: 6px; font-weight: 600; }
+    #dependency-source-headers .header {
+      min-height: 100px;
+      padding: 12px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    #dependency-source-headers .pair {
+      display: grid;
+      grid-template-columns: auto auto auto;
+      align-items: start;
+      justify-content: start;
+      gap: 8px;
+    }
+    #dependency-source-headers .ref, #dependency-source-headers .arrow {
+      font: 500 14px/1.5 ui-monospace, monospace;
+    }
+    #dependency-source-headers .arrow,
+    #dependency-source-headers .source { color: var(--muted); }
+    #dependency-source-headers .source { display: block; font-size: 13px; }
+    #dependency-source-headers .summary,
+    #dependency-source-headers details { margin-top: 6px; }
+    #dependency-source-headers summary { color: light-dark(#24589b, #9bc4ff); font-size: 13px; }
+    #dependency-source-headers dl {
+      display: grid; grid-template-columns: auto 1fr; gap: 3px 8px;
+      margin: 8px 0 0; font-size: 13px;
+    }
+    #dependency-source-headers dd { margin: 0; color: var(--muted); }
+  </style>
+</head>
+<body>
+<section id="dependency-source-headers" aria-label="Comparison header options">
+  <label class="scenario">Example
+    <select aria-label="Dependency source example">
+      <option value="module">Both from go.mod</option>
+      <option value="base">Checked-in files &rarr; go.mod</option>
+      <option value="working">go.mod &rarr; local files</option>
+      <option value="workspace">Both from go.work</option>
+    </select>
+  </label>
+  <div class="examples" aria-live="polite">
+    <figure>
+      <figcaption>Paired labels</figcaption>
+      <div class="header pair">
+        <div><span class="ref">HEAD</span><span class="source" data-base>From go.mod</span></div>
+        <span class="arrow" aria-label="compared with">&rarr;</span>
+        <div><span class="ref">Working tree</span><span class="source" data-working>From go.mod</span></div>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Source summary</figcaption>
+      <div class="header">
+        <div class="ref">HEAD &rarr; Working tree</div>
+        <span class="source summary" data-summary>Both sides use dependencies from go.mod.</span>
+      </div>
+    </figure>
+    <figure>
+      <figcaption>Details on demand</figcaption>
+      <div class="header">
+        <div class="ref">HEAD &rarr; Working tree</div>
+        <details>
+          <summary>Dependency sources</summary>
+          <dl>
+            <dt>HEAD</dt><dd data-base>From go.mod</dd>
+            <dt>Working tree</dt><dd data-working>From go.mod</dd>
+          </dl>
+        </details>
+      </div>
+    </figure>
+  </div>
+</section>
+<script>
+  (() => {
+    const root = document.getElementById("dependency-source-headers");
+    const example = root.querySelector("select");
+    const cases = {
+      module: ["From go.mod", "From go.mod", "Both sides use dependencies from go.mod."],
+      base: ["Checked-in files", "From go.mod", "HEAD uses checked-in files. The working tree uses dependencies from go.mod."],
+      working: ["From go.mod", "Local files", "HEAD uses dependencies from go.mod. The working tree uses local files."],
+      workspace: ["From go.work", "From go.work", "Both sides use dependencies from go.work."]
+    };
+    function render() {
+      const [base, working, summary] = cases[example.value];
+      root.querySelectorAll("[data-base]").forEach(node => { node.textContent = base; });
+      root.querySelectorAll("[data-working]").forEach(node => { node.textContent = working; });
+      root.querySelector("[data-summary]").textContent = summary;
+    }
+    example.addEventListener("change", render);
+    render();
+  })();
+</script>
+</body>
+</html>

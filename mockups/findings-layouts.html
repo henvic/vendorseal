@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Findings layouts · Vendorseal</title>
+<style>
+:root {
+  color-scheme: light; --ink:#23354c; --muted:#566779; --line:#d6dfe7; --wash:#f3f6f8; --accent:#245887;
+  --gold:#a17419; --blue:#6281a1; --paper:#fff; --del:#fbeeea; --add:#eaf4ed;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+  font:15px/1.5 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; color:var(--ink); background:var(--paper);
+}
+*{box-sizing:border-box}
+body{margin:0}
+button,select,textarea{font:inherit;color:inherit}
+button,select,summary{cursor:pointer}
+button{background:white;border:1px solid #becbd6;border-radius:4px;padding:.3rem .6rem}
+button:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid #285da4;outline-offset:3px}
+[hidden]{display:none!important}
+.labhead{padding:1.15rem clamp(.8rem,4vw,4rem);background:#20374c;color:#fff;display:flex;align-items:baseline;gap:1rem}
+.brand{font-size:1.15rem;font-weight:750;letter-spacing:-.05em}
+.labhead h1{font-size:.98rem;font-weight:520;margin:0;padding-left:1rem;border-left:1px solid #647c90}
+.labcontrols{display:flex;gap:.65rem 1.05rem;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);background:#f5f7f9;padding:.9rem clamp(.8rem,4vw,4rem)}
+.labcontrols label{display:flex;align-items:center;gap:.5rem;font-size:.86rem;font-weight:600}
+.labcontrols select{min-width:0;max-width:100%;font-size:.89rem;background:white;border:1px solid #b6c4d2;border-radius:4px;padding:.36rem .46rem}
+.labcontrols input{accent-color:#2d6186}
+.labcontrols button{font-size:.82rem}
+#restore{margin-left:auto}
+#panes{max-width:79rem;margin:0 auto;padding:0 clamp(.85rem,3.8vw,3.3rem) 4rem}
+#panes.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem;max-width:122rem;padding-inline:clamp(.85rem,2.4vw,2.8rem)}
+.pane{min-width:0;container-type:inline-size}
+.intro{padding:1.4rem 0 1.2rem;border-bottom:1px solid var(--line);margin-bottom:.55rem}
+.intro h2{margin:0 0 .25rem;font-size:1.28rem;letter-spacing:-.04em}
+.intro p{max-width:74ch;margin:0;color:var(--muted);font-size:.88rem}
+.samplebar{display:flex;align-items:baseline;gap:.75rem;flex-wrap:wrap;padding:.6rem 0 .9rem}
+.samplebar strong{font-size:1.03rem;letter-spacing:-.02em}
+.samplebar span{font-size:.78rem;color:var(--muted)}
+.folder,.dir{color:#526579;font-weight:430}
+.filename{color:#20374b;font-weight:660}
+.path,.filehead,.fileline,.loc,.pathline{font-family:var(--mono)}
+.path,.filehead,.pathline{overflow-wrap:anywhere;min-width:0}
+.filehead{font-size:.87rem;font-weight:600;line-height:1.5;margin:1.25rem 0 .2rem}
+.loc{color:#354e68;font-weight:600;font-size:.79rem;white-space:nowrap}
+.entry{border-bottom:1px solid var(--line);padding:.75rem 0 .9rem;min-width:0}
+.meta{display:flex;align-items:center;gap:.35rem .65rem;min-height:1.85rem;flex-wrap:wrap}
+.meta .actions{margin-inline-start:auto}
+.pathline{font-size:.84rem;line-height:1.55}
+.source{margin:.25rem 0 0;min-width:0}
+.sourceline{display:grid;grid-template-columns:3.3rem 1.1rem minmax(0,1fr);align-items:baseline;padding:.14rem .5rem .14rem 0;font: .8rem/1.55 var(--mono);color:#35485d}
+.sourceline code{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
+.sourceline .n{text-align:right;font-variant-numeric:tabular-nums;color:#5a6876}
+.sourceline .sign{text-align:center}
+.sourceline.del{background:var(--del)}.sourceline.add{background:var(--add)}
+.del .sign{color:#953d38}.add .sign{color:#307043}
+.comment{margin:.45rem 0 0;border-inline-start:3px solid #c9a14e;padding:.16rem 0 .2rem .7rem;max-width:82ch;min-width:0;font: .93rem/1.52 system-ui,sans-serif;overflow-wrap:anywhere}
+.comment.ai{border-color:var(--blue)}
+.badge{font:600 .68rem/1.5 system-ui,sans-serif;background:#e2ebf5;color:#385777;border-radius:3px;padding:.08rem .3rem;margin-right:.35rem;vertical-align:.06em}
+.flag{display:inline-grid;place-items:center;min-height:1.85rem;min-width:1.85rem;padding:0;border:0;background:transparent;color:#986311;vertical-align:middle}
+.flag:hover,.flag:focus-visible{background:#fbf0d7}
+.flag svg{display:block;width:15px;height:15px;fill:currentColor}
+.actions{display:inline-flex;align-items:center;gap:.3rem}
+.write{font-size:.78rem;color:var(--accent);font-weight:550;padding:.22rem .45rem;border-color:transparent}
+.more{position:relative;display:inline-block}
+.more>summary{list-style:none;padding:.13rem .5rem;background:transparent;border-radius:3px;font:650 1rem/1.45 system-ui;color:#415870}
+.more summary::-webkit-details-marker{display:none}
+.more summary:hover,.more[open]>summary{background:var(--wash)}
+.menu{position:absolute;inset:auto 0 auto auto;z-index:6;display:grid;min-width:7rem;background:white;border:1px solid #bccbd8;border-radius:4px;padding:.2rem}
+.menu button{text-align:left;border:0;font-size:.83rem}
+.menu button:hover{background:var(--wash)}
+@container (max-width:39rem){.v5 .mid-ledger-row{grid-template-columns:minmax(0,1fr);gap:.3rem}.v5 .mid-ledger-content{border:0;padding-inline-start:0}}
+.v1 .entry,.v3 .entry{padding-top:.6rem}
+.v1 .meta .pathline,.v3 .meta .pathline{min-width:0}
+.v1 .meta .loc,.v3 .meta .loc{padding-inline-start:.6rem;border-inline-start:1px solid #b8c5d0}
+.v2 .folder-group{margin-bottom:1.4rem}
+.v2 .folderheading{font:500 .84rem/1.45 var(--mono);color:var(--muted);overflow-wrap:anywhere;border-bottom:1px solid var(--line);padding:.45rem 0;margin:.55rem 0 0}
+.v2 .filename{font:650 .88rem/1.4 var(--mono)}
+.v3 .entry{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:.6rem}
+.v3 .entry>.source,.v3 .entry>.comment{grid-column:1/-1}
+.v3 .entry>.actions{align-self:start}
+dialog{width:min(28rem,90vw);border:1px solid #aebdcc;border-radius:6px;color:var(--ink);padding:1.2rem}
+dialog::backdrop{background:#20374c44}
+dialog h2{font-size:1rem;margin:0}
+dialog p{font:.77rem/1.45 var(--mono);overflow-wrap:anywhere;color:var(--muted)}
+dialog label,dialog textarea{display:block;width:100%}
+dialog textarea{min-height:7rem;margin:.25rem 0 .8rem;padding:.5rem}
+dialog footer{display:flex;gap:.5rem;justify-content:flex-end}
+@media(max-width:900px){#panes.pair{grid-template-columns:minmax(0,1fr);gap:1.5rem}}
+@media(max-width:540px){.labcontrols{gap:.65rem}.labcontrols label:first-child{width:100%}.labcontrols select{max-width:90%}.intro{padding-top:.85rem}.meta{gap:.22rem .4rem}.v1 .pathline{flex:1 0 100%}}
+:is(.v4,.v5,.v6) { --mid-rule: #dce3e9; --mid-quiet: #54667b; --mid-paper: #fff; }
+:is(.v4,.v5,.v6) .mid-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .55rem; min-width: 0; min-height: 1.65rem; }
+:is(.v4,.v5,.v6) .mid-location { font: 600 .79rem/1.5 var(--mono, ui-monospace, monospace); }
+:is(.v4,.v5,.v6) .mid-view { font: 400 .72rem/1.4 system-ui, sans-serif; color: var(--mid-quiet); }
+:is(.v4,.v6) .mid-file { min-width: 0; margin: 0 0 1.3rem; }
+:is(.v4,.v6) .mid-filehead, .v5 .mid-path { overflow-wrap: anywhere; min-width: 0; font: 600 .86rem/1.5 var(--mono, ui-monospace, monospace); }
+:is(.v4,.v6) .mid-filehead { margin: 0; padding: .58rem 0; color: #233750; }
+.v4 .mid-filehead { position: sticky; inset-block-start: var(--sticky-top,0px); z-index: 1; background: var(--mid-paper); border-block: 1px solid var(--mid-rule); }
+.v4 .mid-group-row { padding: .6rem 0 .65rem; min-width: 0; }
+.v4 .mid-group-row + .mid-group-row, .v6 .mid-thread + .mid-thread { border-block-start: 1px solid var(--mid-rule); }
+.v4 .mid-meta, .v6 .mid-meta { margin-block-end: .34rem; }
+.v5 .mid-ledger-row { display: grid; grid-template-columns: minmax(13rem, 27%) minmax(0, 1fr); align-items: start; gap: 1.1rem; padding: .75rem 0; border-top: 1px solid var(--mid-rule); }
+.v5 .mid-ledger-locator, .v5 .mid-ledger-content { min-width: 0; }
+.v5 .mid-ledger-locator { padding: .1rem .9rem .1rem 0; }
+.v5 .mid-meta { margin-block-start: .22rem; }
+.v5 .mid-ledger-content { padding-inline-start: 1rem; border-inline-start: 1px solid var(--mid-rule); }
+.v5 .mid-ledger-content > :first-child { margin-block-start: 0; }
+.v6 .mid-filehead { border-block-end: 1px solid var(--mid-rule); }
+.v6 .mid-thread { padding: .55rem 0 .65rem; }
+.v6 .mid-meta { column-gap: .55rem; }
+.v6 .mid-basename { color: #415771; font: 600 .8rem/1.5 var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+.v6 .mid-meta .mid-location { border-inline-start: 1px solid #c5d0dc; padding-inline-start: .55rem; }
+@container (max-width: 700px) {
+  .v5 .mid-ledger-row { grid-template-columns: minmax(0,1fr); gap: .35rem; }
+  .v5 .mid-ledger-content { border: 0; padding-inline-start: 0; }
+  .v5 .mid-ledger-locator { padding: 0; }
+}
+:is(.v4,.v5,.v6) .mid-controls { margin-inline-start: auto; flex: none; }
+.v6 .mid-reply { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: .55rem; }
+
+.v7,.v8,.v9,.v10 { min-width:0; color:var(--ink,#24364a); }
+.v7 .path,.v8 .filehead,.v9 .path,.v10 .filehead { overflow-wrap:anywhere; }
+.v7 .loc,.v8 .loc,.v9 .loc,.v10 .loc { font-size:12px; }
+.v7-item,.v8-item,.v9-item { border-block-end:1px solid var(--line,#d9e2e8); }
+.v7-item { padding:13px 0 12px; }
+.v7-item:first-child { padding-top:2px; }
+.v7-top,.v10-note { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; align-items:start; }
+.v7-top .comment,.v10-note .comment { margin:0; }
+.v7-flag { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:6px; align-items:center; }
+.v7-path,.v7-code summary { display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 11px; }
+.v7-path { padding-inline-start:12px; }
+.v7-path,.v7-code { margin-block-start:5px; }
+.v7-code summary { width:fit-content; cursor:pointer; padding:4px 0 4px 12px; color:var(--muted,#5e6f80); }
+.v7-code summary::-webkit-details-marker,.v9-item summary::-webkit-details-marker { display:none; }
+.v7-code summary:hover .v7-show,.v7-code summary:hover .v7-hide { text-decoration:underline; }
+.v7-code[open] > summary { margin-bottom:4px; }
+.v7-show,.v7-hide { color:var(--link,#285b8f); font:500 12px/1.5 system-ui,sans-serif; }
+.v7-show::after,.v7-hide::after { content:""; display:inline-block; width:5px; height:5px; border:solid currentColor; border-width:0 1.5px 1.5px 0; margin:0 2px 3px 6px; transform:rotate(45deg); }
+.v7-hide::after { transform:rotate(225deg); margin-bottom:0; }
+.v7-hide,.v7-code[open] .v7-show {display:none;}
+.v7-code[open] .v7-hide {display:inline;}
+.v8 { display:grid; grid-template-columns:minmax(8.5rem,23%) minmax(0,1fr); align-items:start; gap:20px; }
+.v8-index { border-inline-end:1px solid var(--line,#d9e2e8); padding-inline-end:8px; }
+.v8-file { display:flex; align-items:baseline; justify-content:space-between; gap:6px; width:100%; min-width:0; background:transparent; color:inherit; border:0; border-inline-start:2px solid transparent; border-radius:0; text-align:start; padding:9px 7px; }
+.v8-file > span { min-width:0; font:500 12px/1.5 var(--mono,monospace); overflow-wrap:anywhere; }
+.v8-file small { color:var(--muted,#5e6f80); font:400 11px/1.5 system-ui,sans-serif; }
+.v8-file[aria-pressed=true] { border-inline-start-color:#3e6e9b; background:#edf3f8; }
+.v8-file:hover { background:#f2f6f9; }
+.v8-pane { min-width:0; }
+.v8-pane > .filehead,.v10-file > .filehead { margin:0 0 10px; }
+.v8-item { display:grid; grid-template-columns: minmax(7.5rem,max-content) minmax(0,1fr) auto; align-items:start; gap:8px; padding:9px 0; }
+.v8-loc { display:flex; align-items:center; flex-wrap:wrap; gap:1px 5px; }
+.v8-reading { min-width:0; }
+.v8-reading .comment { margin-top:5px; }
+.v9-item > summary { cursor:pointer; list-style:none; display:grid; align-items:baseline; padding:10px 0; gap:3px 9px; grid-template-columns:12px minmax(0,1fr); }
+.v9-item > summary::before { content:""; display:inline-block; width:6px; height:6px; border:solid #586b80; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+.v9-item[open] > summary::before { transform:translateY(-2px) rotate(135deg); }
+.v9-item summary:hover .v9-subject,.v9-item summary:hover .v9-flagword { text-decoration:underline; text-underline-offset:2px; }
+.v9-summary { min-width:0; display:flex; align-items:baseline; gap:6px; }
+.v9-subject,.v9-flagword { font-size:14px; font-weight:550; }
+.v9-subject { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.v9-item[open] .v9-subject { white-space:normal; overflow-wrap:anywhere; }
+.v9-flagword { color:#78500d; }
+.v9-origin { grid-column:2; display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 12px; min-width:0; }
+.v9-origin .path { font-size:12px; }
+.v9-detail { margin-inline-start:21px; padding:0 0 10px; display:flex; flex-wrap:wrap; align-items:flex-start; gap:6px; }
+.v9-detail > .source { flex:1 1 68%; min-width:0; }
+.v9-detail > :last-child { margin-inline-start:auto; }
+.v9-flag { align-self:center; }
+.v10-file + .v10-file { margin-top:24px; }
+.v10-hunk + .v10-hunk { margin-top:10px; border-block-start:1px dashed var(--line); padding-block-start:6px; }
+.v10-columns,.v10-row { display:grid; grid-template-columns:4ch 6ch 1.5ch minmax(0,1fr) auto; gap:0 .6ch; align-items:baseline; padding:3px 8px; font:12px/1.6 var(--mono,monospace); }
+.v10-columns { color:#5b6d80; border-bottom:1px solid var(--line,#d9e2e8); }
+.v10-columns > span { font-size:11px; }
+.v10-n,.v10-columns > :nth-child(-n+2) { text-align:right; font-variant-numeric:tabular-nums; color:#576879; }
+.v10-row code { min-width:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }
+.v10-mark { color:#566c79; }
+.v10-add { background:#edf7ef; }
+.v10-del { background:#fcefeb; }
+.v10-add .v10-mark { color:#2b6547; }
+.v10-del .v10-mark { color:#933d47; }
+.v10-pins { display:flex; align-items:center; gap:4px; }
+.v10-gap { margin:3px 8px; border-block-start:1px dashed #cbd4dd; }
+.v10-thread { padding:5px 8px 8px calc(13.3ch + 8px); font-family:var(--mono,monospace); font-size:12px; }
+.v10-thread .comment { font-family:system-ui,sans-serif; }
+.v10-thread > .loc { display:block; margin-bottom:4px; }
+@container (max-width:780px) {
+  .v8-item { grid-template-columns:minmax(0,1fr) auto; }
+  .v8-reading { grid-row:2; grid-column:1/-1; }
+  .v8-loc { grid-column:1; }
+}
+@container (max-width:600px) {
+  .v8 { grid-template-columns:minmax(0,1fr); gap:12px; }
+  .v8-index { display:flex; flex-wrap:wrap; gap:3px; border-inline-end:0; border-block-end:1px solid var(--line,#d9e2e8); padding:0 0 8px; }
+  .v8-file { width:auto; padding:5px; }
+  .v7-top,.v10-note { gap:4px; }
+  .v10-pins { grid-column:4/-1; }
+  .v10-columns,.v10-row { grid-template-columns:4ch 6ch 1.5ch minmax(0,1fr); }
+}
+
+.full-path{position:relative;font:.85rem/1.5 var(--mono);max-width:100%}
+.full-path>summary{list-style:none;text-decoration:underline dotted #9eacb9;text-underline-offset:.22em;overflow-wrap:anywhere}
+.full-path>summary::-webkit-details-marker{display:none}
+.full-path[open]>div{margin:.23rem 0;color:var(--muted);overflow-wrap:anywhere}
+.entry>.comment,.mid-group-row>.comment,.mid-ledger-content>.comment,.mid-thread>.comment,.v8-reading>.comment{margin-inline-start:calc(4.4rem - .7rem - 3px)}
+@container (max-width:32rem){.sourceline{grid-template-columns:2.55rem 1rem minmax(0,1fr)}.entry>.comment,.mid-group-row>.comment,.mid-ledger-content>.comment,.mid-thread>.comment,.v8-reading>.comment{margin-inline-start:calc(3.55rem - .7rem - 3px)}}
+
+</style>
+</head>
+<body>
+<header class="labhead"><span class="brand">vendorseal</span><h1>Findings layouts</h1></header>
+<nav class="labcontrols" aria-label="Compare Findings layouts">
+<label>Layout <select id="layout"></select></label>
+<label><input type="checkbox" id="compare">Compare two</label>
+<label id="second-label" hidden>With <select id="second"></select></label>
+<button id="restore" hidden>Restore sample</button>
+</nav>
+<main id="panes"></main>
+<dialog id="editor"><form id="edit-form"><h2 id="editor-title">Edit note</h2><p id="editor-loc"></p>
+<label>Comment<textarea required id="text"></textarea></label><footer><button type="button" id="cancel">Cancel</button><button type="submit">Save note</button></footer></form></dialog>
+<script>
+const layouts = [
+  ["Full path on every finding","Each entry starts with its full file path and side. Easy to read in isolation, especially when sorting by time. Long module names repeat."],
+  ["Directory once, filename every time","A shared directory heads the group. Every entry repeats its filename and side, so neighboring files in the same package are easy to tell apart."],
+  ["Shortest unique paths","A flat list uses the shortest suffix that identifies each file in this review. Ambiguous names grow to include their parent. Select a shortened path to see it in full."],
+  ["Sticky file headings","One full path stays at the top as you scroll through a file. This saves the most space for long reviews. A location copied on its own still needs the file heading."],
+  ["Location and evidence columns","A dedicated column repeats the full path and side. All excerpts and comments start on a second vertical edge. The two columns stack on a phone."],
+  ["One thread per code location","The heading shows the full path. Each thread repeats enough of it to identify the file. A flag and note on the same side and range share one excerpt. Base and working lines stay distinct."],
+  ["Comment first, code on demand","Read the comment first. Its full path and line open the code underneath. Flagged lines show their code immediately because they have no comment yet."],
+  ["File index and reading pane","Pick a file from a compact index. Its full path stays with the reading pane and each entry needs only a line label. Reviewing another file takes a selection."],
+  ["Expandable findings inbox","Each row shows the full path, side and a short preview. Opening a row reveals its evidence and actions. One open row keeps a long queue short."],
+  ["Review directly in the diff","Read the changed lines in hunk order, with comments underneath and flags on the code. Nearby findings share context. Longer hunks take more vertical space."]
+];
+const root = "cloud.google.com/go/auth/credentials/";
+const compute = root+"compute.go", types = root+"filetypes.go", token = root+"idtoken/compute.go";
+const line=(line,text,kind)=>({line,text,kind});
+function item(id,path,old,start,end,author,comment,code,hunk,view="diff"){
+  return {id,path,old,start,end,author,comment,code,hunk,view,flag:author===null};
+}
+// A small review fixture based on the paths and coordinates in the supplied screens.
+const sample=[
+  item("old-return",compute,true,100,100,"Human","Why did this return value change?",[line(100,"}, nil","del")],"return"),
+  item("new-return",compute,false,100,100,"Human","Check the working side of this return.",[line(100,"}","add")],"return"),
+  item("flag-switch",types,true,38,38,null,"",[line(38,"switch fileType {","del")],"switch"),
+  item("note-switch",types,true,38,38,"Human","Where is an unsupported credential type rejected now?",[line(38,"switch fileType {","del")],"switch"),
+  item("token-provider",types,false,157,158,"Codex","Does the earlier return skip the trust-boundary wrapper?",[line(157,"tp, err := auth.New2LOTokenProvider(opts2LO)","add"),line(158,"if err != nil {","add")],"provider"),
+  item("flag-format",token,false,61,61,null,"",[line(61,"format ComputeTokenFormat","context")],"","source")
+];
+let items=sample.map(i=>({...i})), activeFile=types, editID;
+const byID=id=>document.getElementById(id);
+const html=value=>String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function pathHTML(path){
+  const parts=path.split("/"), name=parts.pop();
+  return '<span class="folder">'+parts.map(part=>html(part)+'/<wbr>').join("")+'</span><span class="filename">'+html(name)+'</span>';
+}
+function locationHTML(i){
+  const span=i.start===i.end?String(i.start):i.start+"–"+i.end;
+  return (i.old?"Base":"Working")+" "+span;
+}
+function excerpt(i){
+  return '<div class="source" aria-label="Selected code">'+i.code.map(l=>'<div class="sourceline '+l.kind+'"><span class="n">'+l.line+'</span><span class="sign">'+({add:"+",del:"−",context:""}[l.kind])+'</span><code>'+html(l.text)+'</code></div>').join("")+'</div>';
+}
+function noteBody(i){
+  return '<p class="comment'+(i.author==="Human"?"":" ai")+'">'+(i.author!=="Human"?'<span class="badge">'+html(i.author)+'</span>':"")+html(i.comment)+'</p>';
+}
+function flagButton(i){
+  const label=html("Dismiss flag on "+locationHTML(i)+" in "+i.path);
+  return '<button class="flag" data-dismiss="'+html(i.id)+'" title="'+label+'" aria-label="'+label+'"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 1h1.5v.7L14 3.2 3.5 9.5V15H2z"/></svg></button>';
+}
+function rowActions(i,sharedFlag){
+  if(i.flag) return '<span class="actions"><button class="write" data-edit="'+html(i.id)+'">Write note</button></span>';
+  const write=sharedFlag?'<button data-edit="'+html(sharedFlag.id)+'">Write note from flag</button>':"";
+  return '<span class="actions"><details class="more"><summary aria-label="Note actions for '+html(i.path+' '+locationHTML(i))+'">⋯</summary><span class="menu">'+write+'<button data-resolve="'+html(i.id)+'">Resolve</button><button data-edit="'+html(i.id)+'">Edit</button></span></details></span>';
+}
+function fileGroups(arr){
+  const groups=new Map();
+  for(const i of arr){if(!groups.has(i.path)) groups.set(i.path,[]);groups.get(i.path).push(i);}
+  return groups;
+}
+const filePaths=[...fileGroups(sample).keys()];
+function shortPath(path){
+  const parts=path.split("/");
+  for(let n=1;n<parts.length;n++){
+    const suffix=parts.slice(-n).join("/");
+    if(!filePaths.some(other=>other!==path && (other===suffix || other.endsWith("/"+suffix))))return suffix;
+  }
+  return path;
+}
+function flatEntry(i,variant){
+  const path=variant===1?i.path:variant===2?i.path.split("/").pop():shortPath(i.path);
+  const label=variant===3?'<details class="full-path"><summary aria-label="Full path for '+html(path)+'">'+pathHTML(path)+'</summary><div>'+pathHTML(i.path)+'</div></details>':'<span class="pathline">'+pathHTML(path)+'</span>';
+  const loc='<span class="loc">'+locationHTML(i)+'</span>';
+  const meta=label+loc+(i.flag?flagButton(i):"");
+  return '<article class="entry"><header class="meta">'+meta+(variant===3?"":rowActions(i))+'</header>'+(variant===3?rowActions(i):"")+excerpt(i)+(i.flag?"":noteBody(i))+'</article>';
+}
+function layoutFront(id,arr){
+  if(id!==2)return '<div class="v'+id+'">'+arr.map(i=>flatEntry(i,id)).join("")+'</div>';
+  const folders=new Map();
+  for(const i of arr){const dir=i.path.slice(0,i.path.lastIndexOf("/")+1);if(!folders.has(dir))folders.set(dir,[]);folders.get(dir).push(i);}
+  return '<div class="v2">'+[...folders].map(([dir,rows])=>'<section class="folder-group"><h3 class="folderheading">'+dir.split("/").filter(Boolean).map(s=>html(s)+'/<wbr>').join("")+'</h3>'+rows.map(i=>flatEntry(i,2)).join("")+'</section>').join("")+'</div>';
+}
+function layoutMiddle(id, items) {
+  function marked(itemsAtAnchor) {
+    return itemsAtAnchor.filter(item => item.flag).map(flagButton).join("");
+  }
+
+  function anchor(item) {
+    return '<span class="mid-location">' + locationHTML(item) + '</span>' +
+      (item.view === "source" ? '<span class="mid-view">Full file</span>' : "");
+  }
+
+  function controls(item,sharedFlag) {
+    return '<span class="mid-controls">' + rowActions(item,sharedFlag) + '</span>';
+  }
+
+  function content(item) {
+    return excerpt(item) + (item.flag ? "" : noteBody(item));
+  }
+
+  if (id === 5) {
+    return '<div class="v5">' + items.map(item =>
+      '<article class="mid-ledger-row"><header class="mid-ledger-locator">' +
+        '<div class="mid-path">' + pathHTML(item.path) + '</div>' +
+        '<div class="mid-meta">' + anchor(item) + marked([item]) + controls(item) + '</div></header>' +
+        '<div class="mid-ledger-content">' + content(item) + '</div></article>'
+    ).join("") + '</div>';
+  }
+
+  const files = Array.from(fileGroups(items), ([path, fileItems]) => {
+    const title = '<h3 class="mid-filehead">' + pathHTML(path) + '</h3>';
+    if (id === 4) {
+      return '<section class="mid-file">' + title + fileItems.map(item =>
+        '<article class="mid-group-row"><header class="mid-meta">' + anchor(item) + marked([item]) + controls(item) +
+        '</header>' + content(item) + '</article>'
+      ).join("") + '</section>';
+    }
+
+    const threads = new Map();
+    for (const item of fileItems) {
+      const key = JSON.stringify([item.view, Boolean(item.old), item.start, item.end]);
+      if (!threads.has(key)) threads.set(key, []);
+      threads.get(key).push(item);
+    }
+    const filename = shortPath(path);
+    return '<section class="mid-file">' + title + Array.from(threads.values(), thread => {
+      const item = thread[0];
+      const notes = thread.filter(row => !row.flag);
+      const sample = notes[0] || item;
+      return '<article class="mid-thread"><header class="mid-meta">' +
+        '<span class="mid-basename" title="' + html(path) + '">' + pathHTML(filename) + '</span>' +
+        anchor(item) + marked(thread) + (notes.length > 1 ? "" : controls(sample,thread.find(row=>row.flag))) + '</header>' + excerpt(sample) +
+        notes.map((note,index) => notes.length > 1 ? '<div class="mid-reply">' + noteBody(note) + controls(note,index===0 && thread.find(row=>row.flag)) + '</div>' : noteBody(note)).join("") + '</article>';
+    }).join("") + '</section>';
+  });
+  return '<div class="v' + id + '">' + files.join("") + '</div>';
+}
+
+function layoutTail(id, items) {
+  function coordinate(item) {
+    return '<span class="loc">' + locationHTML(item) + '</span>';
+  }
+
+  function fullPath(item) {
+    return '<span class="path">' + pathHTML(item.path) + '</span>';
+  }
+
+  if (id === 7) {
+    const rows = items.map(item => {
+      if (item.flag) {
+        return '<article class="v7-item"><div class="v7-flag">' + flagButton(item) + excerpt(item) + rowActions(item) + '</div>' +
+          '<div class="v7-path">' + fullPath(item) + coordinate(item) + '</div></article>';
+      }
+      return '<article class="v7-item"><div class="v7-top">' + noteBody(item) + rowActions(item) + '</div><details class="v7-code"><summary>' +
+        fullPath(item) + coordinate(item) + '<span class="v7-show">Show code</span><span class="v7-hide">Hide code</span>' +
+        '</summary>' + excerpt(item) + '</details></article>';
+    });
+    return '<div class="v7">' + rows.join('') + '</div>';
+  }
+
+  const groups = fileGroups(items);
+  if (id === 8) {
+    const files = [...groups.keys()];
+    if (!files.length) return '<div class="v8"></div>';
+    const selected = groups.has(activeFile) ? activeFile : files[0];
+    const common = files[0].split('/').slice(0, -1);
+    while (common.length && !files.every(file => file.startsWith(common.join('/') + '/'))) common.pop();
+    const prefix = common.length ? common.join('/') + '/' : '';
+    const index = files.map(file => {
+      const visible = file.slice(prefix.length);
+      const n = groups.get(file).length;
+      return '<button type="button" class="v8-file" data-file-pick="' + html(file) + '" aria-pressed="' +
+        (file === selected) + '" title="' + html(file) + '" aria-label="' + html(file + ', ' + n + (n === 1 ? ' finding' : ' findings')) +
+        '"><span>' + pathHTML(visible) + '</span><small aria-hidden="true">' + n + '</small></button>';
+    });
+    const findings = groups.get(selected).map(item =>
+      '<article class="v8-item"><div class="v8-loc">' + coordinate(item) + (item.flag ? flagButton(item) : '') +
+      '</div><div class="v8-reading">' + excerpt(item) + (item.flag ? '' : noteBody(item)) + '</div>' + rowActions(item) + '</article>');
+    return '<div class="v8"><nav class="v8-index" aria-label="Files with findings">' + index.join('') +
+      '</nav><section class="v8-pane"><h3 class="filehead">' + pathHTML(selected) + '</h3>' + findings.join('') + '</section></div>';
+  }
+
+  if (id === 9) {
+    const rows = items.map((item, index) => {
+      const topic = item.flag ? '<span class="v9-flagword">Flagged for follow-up</span>'
+        : '<span class="v9-subject">' + html(item.comment) + '</span>';
+      const authored = item.author && item.author !== 'Human' ? '<span class="badge">' + html(item.author) + '</span>' : '';
+      return '<details class="v9-item" name="findings-inbox"' + (!index ? ' open' : '') + '><summary>' +
+        '<span class="v9-summary">' + topic + authored + '</span><span class="v9-origin">' + fullPath(item) +
+        coordinate(item) + '</span></summary><div class="v9-detail">' +
+        (item.flag ? '<div class="v9-flag">' + flagButton(item) + '</div>' : '') + excerpt(item) + rowActions(item) + '</div></details>';
+    });
+    return '<div class="v9">' + rows.join('') + '</div>';
+  }
+
+  function hunkBody(members) {
+    const rows = new Map();
+    for (const item of members) {
+      let last;
+      for (const line of item.code) {
+        const base = line.kind === 'del' || (line.kind !== 'add' && item.old);
+        const key = (base ? 'b' : 'w') + line.line;
+        if (!rows.has(key)) rows.set(key, {line, base, flags: [], notes: []});
+        last = rows.get(key);
+      }
+      if (!last) continue;
+      if (item.flag) last.flags.push(item);
+      else last.notes.push(item);
+    }
+    const cells = [];
+    let lastBase, lastWorking;
+    for (const {line, base, flags, notes} of rows.values()) {
+      const previous = base ? lastBase : lastWorking;
+      if (previous !== undefined && line.line > previous + 1) {
+        cells.push('<div class="v10-gap" aria-label="Unshown source lines"><span></span></div>');
+      }
+      if (base) lastBase = line.line;
+      else lastWorking = line.line;
+      const symbol = line.kind === 'del' ? '−' : line.kind === 'add' ? '+' : '';
+      cells.push('<div class="v10-row ' + (line.kind === 'add' ? 'v10-add' : line.kind === 'del' ? 'v10-del' : '') +
+        '"><span class="v10-n" aria-label="' + (base ? 'Base line ' + line.line : '') + '">' + (base ? line.line : '') +
+        '</span><span class="v10-n" aria-label="' + (base ? '' : 'Working line ' + line.line) + '">' + (base ? '' : line.line) +
+        '</span><span class="v10-mark" aria-hidden="true">' + symbol + '</span><code>' +
+        (line.text.trim() ? html(line.text) : '<i>Blank line</i>') + '</code>' +
+        (flags.length ? '<div class="v10-pins">' + flags.map(item => flagButton(item) + rowActions(item)).join('') + '</div>' : '') + '</div>');
+      for (const note of notes) {
+        cells.push('<div class="v10-thread">' + (note.end > note.start ? coordinate(note) : '') + '<div class="v10-note">' + noteBody(note) + rowActions(note) + '</div></div>');
+      }
+    }
+    return cells.join('');
+  }
+
+  const files = [...groups].map(([file, entries]) => {
+    const hunks = new Map();
+    for (const item of entries) {
+      const key = item.hunk || item.id;
+      if (!hunks.has(key)) hunks.set(key, []);
+      hunks.get(key).push(item);
+    }
+    const blocks = [...hunks.values()].map(members =>
+      '<section class="v10-hunk" aria-label="Reviewed lines in ' + html(file) + '">' +
+      hunkBody(members) + '</section>');
+    return '<section class="v10-file"><h3 class="filehead">' + pathHTML(file) + '</h3>' +
+      '<div class="v10-columns" aria-hidden="true"><span>Base</span><span>Working</span></div>' + blocks.join('') + '</section>';
+  });
+  return '<div class="v10">' + files.join('') + '</div>';
+}
+
+const layout=byID("layout"),second=byID("second"),compare=byID("compare"),panes=byID("panes");
+const options=layouts.map(([label],i)=>'<option value="'+(i+1)+'">'+(i+1)+'. '+html(label)+'</option>').join("");
+layout.innerHTML=second.innerHTML=options;
+const params=new URLSearchParams(location.hash.slice(1));
+function valid(n,fallback){return Number.isInteger(n) && n>=1 && n<=10 ? n : fallback;}
+layout.value=valid(Number(params.get("layout")),10);
+second.value=valid(Number(params.get("with")),6);
+compare.checked=params.has("with");
+function pane(id,instance){
+  const [name,desc]=layouts[id-1];
+  const n=items.filter(i=>!i.flag).length,f=items.length-n;
+  const contents=!items.length?'<p>All sample findings reviewed.</p>':id<=3?layoutFront(id,items):id<=6?layoutMiddle(id,items):layoutTail(id,items);
+  return '<section class="pane" aria-label="Layout '+id+'"><header class="intro"><h2>'+id+'. '+html(name)+'</h2><p>'+html(desc)+'</p></header><div class="samplebar"><strong>Review notes</strong><span>'+n+' open '+(n===1?'note':'notes')+' · '+f+' '+(f===1?'flag':'flags')+'</span></div>'+contents.replaceAll('name="findings-inbox"','name="findings-inbox-'+instance+'"')+'</section>';
+}
+function render(){
+  byID("second-label").hidden=!compare.checked;
+  panes.classList.toggle("pair",compare.checked);
+  panes.innerHTML=pane(+layout.value,"first")+(compare.checked?pane(+second.value,"second"):"");
+}
+function navigate(){
+  const hash="layout="+layout.value+(compare.checked?"&with="+second.value:"");
+  if(location.hash.slice(1)!==hash) location.hash=hash;
+  render();
+}
+for(const el of [layout,second,compare])el.addEventListener("change",navigate);
+window.addEventListener("hashchange",()=>{
+  const p=new URLSearchParams(location.hash.slice(1));
+  layout.value=valid(Number(p.get("layout")),10);compare.checked=p.has("with");
+  if(compare.checked)second.value=valid(Number(p.get("with")),6);
+  render();
+});
+const editor=byID("editor"),text=byID("text");
+function changed(){byID("restore").hidden=false;render();}
+panes.addEventListener("click",ev=>{
+  const button=ev.target.closest("button");if(!button)return;
+  if(button.dataset.filePick){activeFile=button.dataset.filePick;render();panes.querySelector('[data-file-pick][aria-pressed="true"]')?.focus({preventScroll:true});return;}
+  const {dismiss,edit,resolve}=button.dataset;
+  if(dismiss||resolve){items=items.filter(i=>i.id!==(dismiss||resolve));changed();return;}
+  if(edit){
+    const i=items.find(i=>i.id===edit);if(!i)return;
+    editID=edit;text.value=i.comment;byID("editor-title").textContent=i.flag?"Write note":"Edit note";
+    byID("editor-loc").textContent=i.path+" · "+locationHTML(i);
+    editor.showModal();text.focus();
+  }
+});
+byID("cancel").onclick=()=>editor.close();
+byID("edit-form").onsubmit=ev=>{
+  ev.preventDefault();const comment=text.value.trim();if(!comment){text.focus();return;}
+  items=items.map(i=>i.id===editID?{...i,comment,flag:false,author:i.author||"Human"}:i);
+  editor.close();changed();
+};
+byID("restore").onclick=()=>{items=sample.map(i=>({...i}));byID("restore").hidden=true;render();};
+render();
+</script>
+</body>
+</html>
