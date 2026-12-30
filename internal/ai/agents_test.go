@@ -338,11 +338,11 @@ exit 1`, errAgyAuth.Error()},
 /bin/sh -c 'echo HTTP 401 >&2'
 exit 1`, "agy reported review status ERROR: " + errAgyAuth.Error()},
 		{"buffered stdout before trailing stderr", `echo '{"event":"result","result":{"status":"ERROR"}}'
-awk 'BEGIN { for (i = 0; i < 8000; i++) print "{\"event\":\"status\"}" }'
+awk 'BEGIN { s = "x"; for (i = 0; i < 12; i++) s = s s; for (i = 0; i < 64; i++) print "{\"event\":\"status\",\"pad\":\"" s "\"}" }'
 echo 'HTTP 401' >&2
 exit 1`, "agy reported review status ERROR: " + errAgyAuth.Error()},
 		{"stdout limit during error drain", `echo '{"event":"result","result":{"status":"ERROR"}}'
-awk 'BEGIN { for (i = 0; i < 120000; i++) print "{\"event\":\"status\"}" }'
+awk 'BEGIN { s = "x"; for (i = 0; i < 12; i++) s = s s; for (i = 0; i < 520; i++) print "{\"event\":\"status\",\"pad\":\"" s "\"}" }'
 exec sleep 30`, errAgyOutputLimit.Error()},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
