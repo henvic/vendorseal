@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>vendorseal</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="icon" href="/_vendorseal/favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="stylesheet" href="/_vendorseal/style.css">
+  <script type="module" src="/_vendorseal/app.js"></script>
+</head>
+<body>
+  <a id="skip-to-review" class="skip" href="#main">Skip to review</a>
+  <header class="mast">
+    <div class="brand"><img class="seal" src="/_vendorseal/favicon.svg" width="36" height="36" alt="">vendorseal</div>
+    <span class="project"><span id="project"></span> <span class="project-scope">Module dependencies</span></span>
+    <nav class="primary" aria-label="Review views">
+      <a id="modules-tab" aria-current="page">Modules</a>
+      <a id="agents-tab">Agents <span id="agents-state" hidden>Running</span></a>
+      <a id="findings-tab">Findings <span id="findings-count" hidden></span></a>
+      <button id="reload-button" type="button" aria-label="Reload comparison" title="Reload comparison from disk"><span class="reload-icon" aria-hidden="true">↻</span><span id="reload-stale-dot" class="stale-dot" hidden aria-hidden="true"></span></button>
+      <button id="help-button" type="button" aria-label="Keyboard shortcuts and build details" title="Keyboard shortcuts and build details (?)" aria-haspopup="dialog" aria-controls="keyboard-shortcuts"><span aria-hidden="true">?</span></button>
+    </nav>
+  </header>
+  <div class="workspace">
+    <aside id="sidebar">
+      <div class="side-head">
+        <div>
+          <h2>Dependency files</h2>
+          <p id="review-progress" role="status" hidden></p>
+          <progress id="review-bar" aria-hidden="true" hidden></progress>
+          <p id="comparison" hidden>Comparing the working tree with <code id="base"></code></p>
+          <div id="analysis-target" class="analysis-target" hidden>
+            <label for="target-select">Target</label>
+            <select id="target-select" aria-label="Go analysis target platform"></select>
+          </div>
+          <p id="target-warning" role="status" hidden></p>
+        </div>
+        <button class="quiet mobile-only" id="tree-toggle" aria-expanded="false" aria-controls="file-browser">Show files</button>
+      </div>
+      <p id="review-error" role="alert" hidden></p>
+      <div id="file-browser">
+        <div class="switch" role="group" aria-label="File scope">
+          <button id="changed" aria-pressed="true">Changed <span id="changed-count"></span></button>
+          <button id="all" aria-pressed="false">All files <span id="all-count"></span></button>
+        </div>
+        <div class="search">
+          <span aria-hidden="true"></span>
+          <input id="filter" type="search" aria-label="Filter dependency files" placeholder="Filter files…" autocomplete="off">
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <label class="review-scope"><input id="review-scope" type="checkbox" class="review-check" aria-describedby="review-progress" disabled> All files in this scope reviewed</label>
+        <nav id="tree" aria-label="Modules and files"></nav>
+      </div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <p id="warning" class="warning" role="status" hidden></p>
+      <div id="job-status" hidden>
+        <span id="job-message" role="status"></span>
+        <button type="button" class="quiet" id="job-notes">Open Findings</button>
+        <button type="button" class="quiet" id="cancel-job">Cancel review</button>
+      </div>
+      <div id="stale-banner" class="stale-banner" role="status" hidden>
+        <span id="stale-message" class="stale-banner-msg"></span>
+        <span class="stale-banner-actions">
+          <button type="button" id="stale-reload" class="stale-reload">Reload comparison</button>
+          <button type="button" id="stale-dismiss" class="stale-dismiss" aria-label="Dismiss notice" title="Dismiss">×</button>
+        </span>
+      </div>
+      <div id="view" aria-busy="true"><p class="empty">Opening review…</p></div>
+    </main>
+  </div>
+  <dialog id="export-dialog" aria-labelledby="export-title" aria-describedby="export-context">
+    <form method="dialog" class="shortcuts-heading">
+      <h2 id="export-title">Export review</h2>
+      <button aria-label="Close export dialog" autofocus>×</button>
+    </form>
+    <p id="export-context"></p>
+    <div class="export-preview-head">
+      <h3>Preview</h3>
+      <div id="export-format"></div>
+    </div>
+    <div id="export-preview" tabindex="0" role="region" aria-label="Review preview">
+      <div id="export-rendered"></div>
+      <pre id="export-markdown" hidden></pre>
+    </div>
+    <div class="export-footer">
+      <span id="export-status" role="status"></span>
+      <button type="button" id="export-toggle" popovertarget="export-options" disabled>Sections</button>
+      <button type="button" id="copy-md" class="action">Copy Markdown</button>
+    </div>
+    <div id="export-options" popover="auto" role="group" aria-labelledby="export-options-title">
+      <div class="shortcuts-heading">
+        <strong id="export-options-title">Include in report</strong>
+        <button type="button" popovertarget="export-options" popovertargetaction="hide" aria-label="Close section options">×</button>
+      </div>
+      <div id="export-sections"></div>
+      <p>Coverage and red flag counts are always included.</p>
+    </div>
+  </dialog>
+  <dialog id="keyboard-shortcuts" aria-labelledby="shortcuts-title">
+    <form method="dialog" class="shortcuts-heading">
+      <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+      <button aria-label="Close keyboard shortcuts" autofocus>×</button>
+    </form>
+    <div class="shortcuts">
+      <section>
+        <h3>Reviewing files</h3>
+        <dl>
+          <div><dt>Previous file</dt><dd><kbd>[</kbd></dd></div>
+          <div><dt>Next file</dt><dd><kbd>]</kbd></dd></div>
+          <div><dt>Next unreviewed file</dt><dd><kbd>u</kbd></dd></div>
+          <div><dt>Toggle Reviewed</dt><dd><kbd>r</kbd></dd></div>
+          <div><dt>Switch Diff / Full file</dt><dd><kbd>f</kbd></dd></div>
+        </dl>
+      </section>
+      <section>
+        <h3>Sidebar</h3>
+        <dl>
+          <div><dt>Focus current item in sidebar</dt><dd><kbd>t</kbd></dd></div>
+          <div><dt>Navigate files and modules</dt><dd><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dd></div>
+          <div><dt>Toggle Reviewed on focused file</dt><dd><kbd>Space</kbd></dd></div>
+        </dl>
+      </section>
+      <section>
+        <h3>Navigation</h3>
+        <dl>
+          <div><dt>Move between sidebar file and review pane</dt><dd><kbd>→</kbd> <kbd>←</kbd></dd></div>
+          <div><dt>Filter files</dt><dd><kbd>/</kbd></dd></div>
+          <div><dt>Toggle this guide</dt><dd><kbd>?</kbd></dd></div>
+        </dl>
+      </section>
+      <section>
+        <h3>Notes</h3>
+        <dl>
+          <div><dt>Save note</dt><dd><kbd>⌘/Ctrl</kbd> <kbd>Enter</kbd></dd></div>
+        </dl>
+      </section>
+    </div>
+    <div class="shortcuts-footer">
+      <details id="build-details" hidden>
+        <summary>Build details</summary>
+        <div class="build-version-row">
+          <code id="build-version"></code>
+          <button id="check-updates" type="button" class="quiet" title="Check GitHub Releases">Check for updates</button>
+        </div>
+        <div class="build-update-result">
+          <span id="update-status" role="status"></span>
+          <a id="github-releases" href="https://github.com/henvic/vendorseal/releases" target="_blank" rel="noopener noreferrer" hidden>GitHub releases ↗</a>
+        </div>
+        <dl class="build-fields">
+          <div id="build-revision-row" hidden><dt>Revision</dt><dd id="build-revision"></dd></div>
+          <div><dt>Go version</dt><dd id="build-go-version"></dd></div>
+          <div><dt>Platform</dt><dd id="build-platform"></dd></div>
+        </dl>
+      </details>
+      <button id="copy-launch-link" type="button" title="Authorize another browser profile">Copy launch link</button>
+    </div>
+    <p id="launch-link-result" role="status"></p>
+  </dialog>
+  <dialog id="review-scope-dialog" aria-labelledby="review-scope-title" aria-describedby="review-scope-description">
+    <h2 id="review-scope-title"></h2>
+    <p id="review-scope-description"></p>
+    <div class="dialog-actions">
+      <button type="button" id="cancel-review-scope" autofocus>Cancel</button>
+      <button type="button" id="confirm-review-scope" class="action"></button>
+    </div>
+  </dialog>
+  <dialog id="cli-review-dialog" aria-labelledby="cli-review-title" aria-describedby="cli-review-scope cli-review-description cli-review-api">
+    <header>
+      <h2 id="cli-review-title" tabindex="-1"></h2>
+      <p id="cli-review-scope"></p>
+    </header>
+    <div id="cli-review-body" role="region" aria-label="Review details">
+      <div id="cli-review-description"></div>
+      <div id="cli-review-key">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14.4 14.6A6.5 6.5 0 1 0 9.5 9.8L2 17.3V22h4v-3h3v-3h4z"/>
+          <circle cx="16.5" cy="7.5" r="1.15"/>
+        </svg>
+        <p id="cli-review-api"></p>
+      </div>
+    </div>
+    <footer>
+      <span id="cli-review-terms"></span>
+      <div class="dialog-actions">
+        <button type="button" id="cancel-cli-review" autofocus>Cancel</button>
+        <button type="button" id="confirm-cli-review" class="action">Continue</button>
+      </div>
+    </footer>
+  </dialog>
+  <dialog id="discard-draft" aria-labelledby="discard-title" aria-describedby="discard-description">
+    <h2 id="discard-title">Discard your draft?</h2>
+    <p id="discard-description">Your unsaved changes to this note will be lost.</p>
+    <div class="dialog-actions">
+      <button type="button" id="keep-editing" autofocus>Keep editing</button>
+      <button type="button" id="confirm-discard" class="danger">Discard draft</button>
+    </div>
+  </dialog>
+</body>
+</html>

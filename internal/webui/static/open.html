@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Opening review · Vendorseal</title>
+  <link rel="icon" href="/_vendorseal/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/_vendorseal/style.css">
+  <script src="/_vendorseal/open.js" defer></script>
+</head>
+<body class="launch">
+  <main>
+    <h1 class="brand"><img src="/_vendorseal/favicon.svg" alt="" width="61" height="61">vendorseal</h1>
+    <p id="launch-project"></p>
+    <ol id="launch-steps" aria-label="Preparing your review" hidden>
+      <li data-stage="locate">Locating Go project</li>
+      <li data-stage="base">Preparing base dependencies</li>
+      <li data-stage="working">Preparing working dependencies</li>
+      <li data-stage="compare">Comparing dependency files</li>
+    </ol>
+    <div id="launch-feedback">
+      <p id="launch-status" role="status">Opening your local review…</p>
+      <div id="launch-recovery" hidden>
+        <p id="launch-hint"></p>
+        <div id="launch-command" hidden>
+          <code id="launch-code"></code>
+          <button type="button" id="launch-copy" aria-live="polite">Copy</button>
+        </div>
+        <details id="launch-details">
+          <summary>Technical details</summary>
+          <pre id="launch-output" tabindex="0"></pre>
+        </details>
+        <button type="button" id="launch-retry">Retry comparison</button>
+      </div>
+    </div>
+    <noscript>Enable JavaScript to open the review.</noscript>
+  </main>
+</body>
+</html>
