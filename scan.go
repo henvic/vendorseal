@@ -1,0 +1,487 @@
+package main
+
+import (
+	"bufio"
+	"cmp"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"regexp"
+	"strings"
+
+	"github.com/henvic/vendorseal/internal/ai"
+	"github.com/henvic/vendorseal/internal/display"
+	reportpkg "github.com/henvic/vendorseal/internal/report"
+	"github.com/henvic/vendorseal/internal/review"
+)
+
+// errScanRedFlags signals that a completed scan reported red flags under
+// --fail-on-red-flags, exiting with status 3.
+var errScanRedFlags = errors.New("scan reported red flags")
+
+// scanOptions holds flag values and runtime dependencies for the scan subcommand.
+type scanOptions struct {
+	ai.Options
+	env                              review.Env
+	client                           *ai.Client
+	logger                           *slog.Logger
+	include, exclude                 modulePatterns
+	format                           string
+	allowCLI, dryRun, failOnRedFlags bool
+}
+
+// aiClient returns the configured AI client or a default zero-value client.
+func (s scanOptions) aiClient() *ai.Client {
+	if s.client != nil {
+		return s.client
+	}
+	return &ai.Client{}
+}
+
+// log returns the configured logger or a logger that discards all output.
+func (s scanOptions) log() *slog.Logger {
+	if s.logger != nil {
+		return s.logger
+	}
+	return slog.New(slog.DiscardHandler)
+}
+
+// modulePatterns holds compiled regular expressions used to filter dependency module paths.
+type modulePatterns []*regexp.Regexp
+
+// add compiles pattern as a Go regular expression and appends it to p.
+func (p *modulePatterns) add(pattern string) error {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return err
+	}
+	*p = append(*p, re)
+	return nil
+}
+
+// matches reports whether any pattern in p matches module.
+func (p *modulePatterns) matches(module string) bool {
+	for _, re := range *p {
+		if re.MatchString(module) {
+			return true
+		}
+	}
+	return false
+}
+
+// scanComparison describes the Git revision comparison and optional module scope of a scan.
+type scanComparison struct {
+	Range        string `json:"range,omitempty"`
+	Base         string `json:"base"`
+	Target       string `json:"target,omitempty"`
+	MergeBase    bool   `json:"mergeBase,omitempty"`
+	BaseCommit   string `json:"baseCommit,omitempty"`
+	TargetCommit string `json:"targetCommit,omitempty"`
+	Module       string `json:"module,omitempty"`
+}
+
+// scanModuleVersion records the sanitized before and after versions of a matched module.
+type scanModuleVersion struct {
+	Name   string `json:"name"`
+	Before string `json:"before,omitempty"`
+	After  string `json:"after,omitempty"`
+}
+
+// scanReport holds the complete outcome of a CI dependency scan for JSON, text, or Markdown output.
+type scanReport struct {
+	Provider       string              `json:"provider"`
+	Model          string              `json:"model"`
+	DryRun         bool                `json:"dryRun"`
+	Comparison     *scanComparison     `json:"comparison,omitempty"`
+	ChangedModules int                 `json:"changedModules"`
+	MatchedModules []string            `json:"matchedModules"`
+	ModuleVersions []scanModuleVersion `json:"moduleVersions,omitempty"`
+	Changed        int                 `json:"changedFiles"`
+	Eligible       int                 `json:"eligibleFiles"`
+	Reviewed       int                 `json:"reviewedFiles"`
+	Batches        int                 `json:"batches"`
+	InputBytes     int64               `json:"inputBytes"`
+	Excluded       []scanExclusion     `json:"excluded"`
+	Findings       []scanFinding       `json:"findings"`
+	RedFlags       int                 `json:"redFlags"`
+	Error          string              `json:"error,omitempty"`
+}
+
+// scanExclusion records a changed file omitted from AI review and why it was skipped.
+type scanExclusion struct {
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// scanFinding represents an AI review finding on a changed dependency file in a scan report.
+type scanFinding struct {
+	review.Assessment
+	Path    string `json:"path"`
+	Module  string `json:"module"`
+	Side    string `json:"side"`
+	Start   int    `json:"start"`
+	End     int    `json:"end"`
+	Comment string `json:"comment"`
+	Model   string `json:"model"`
+}
+
+// run validates scan options, opens the review session, executes the scan,
+// and writes the report in the requested format to out.
+func (s scanOptions) run(ctx context.Context, dir, base, revRange, module string, out, stderr io.Writer) error {
+	if s.Provider == "" || s.Model == "" {
+		return usageError{errors.New("scan requires --provider and --model")}
+	}
+	s.Provider = ai.CanonicalProvider(s.Provider)
+	s.APIOnly = !s.allowCLI
+	if err := s.Validate(); err != nil {
+		return usageError{err}
+	}
+	if s.format != "json" && s.format != "text" && s.format != "markdown" {
+		return usageError{errors.New("--format must be text, json, or markdown")}
+	}
+	report := scanReport{Provider: s.Provider, Model: s.Model, DryRun: s.dryRun,
+		MatchedModules: []string{}, Excluded: []scanExclusion{}, Findings: []scanFinding{}}
+	s.log().Debug("starting scan",
+		slog.String("provider", s.Provider),
+		slog.String("model", display.Text(s.Model)),
+		slog.String("format", s.format),
+		slog.Bool("dry_run", s.dryRun),
+		slog.Bool("api_only", s.APIOnly),
+	)
+	if !s.dryRun && stderr != nil {
+		fmt.Fprintln(stderr, "Preparing dependency comparison…")
+	}
+	r, err := review.Open(ctx, dir, review.Options{Base: base, Range: revRange, Env: s.env})
+	if err == nil {
+		comp := r.Comparison()
+		report.Comparison = &scanComparison{
+			Range:        comp.Range,
+			Base:         comp.Base,
+			Target:       comp.Target,
+			MergeBase:    comp.MergeBase,
+			BaseCommit:   comp.BaseCommit,
+			TargetCommit: comp.TargetCommit,
+			Module:       module,
+		}
+		err = report.scan(ctx, r, module, s, stderr)
+		err = errors.Join(err, r.Close())
+	}
+	if err != nil {
+		report.Error = err.Error()
+	}
+	if writeErr := report.write(out, s.format); writeErr != nil {
+		return errors.Join(err, writeErr)
+	}
+	if err == nil && s.failOnRedFlags && report.RedFlags > 0 {
+		return errScanRedFlags
+	}
+	return err
+}
+
+// scan filters changed dependency modules, batches eligible files for AI review,
+// records excluded inputs, and populates report.
+func (report *scanReport) scan(ctx context.Context, r *review.Session, module string, opts scanOptions, stderr io.Writer) error {
+	var ids []int
+	var lastModule string
+	var selected bool
+	for i, c := range r.Changes {
+		if c.GeneratedManifest {
+			continue
+		}
+		// Session changes are grouped by module, so evaluate its filters once.
+		if report.ChangedModules == 0 || lastModule != c.Module {
+			lastModule = c.Module
+			report.ChangedModules++
+			selected = (module == "" || module == c.Module) &&
+				(len(opts.include) == 0 || opts.include.matches(c.Module)) && !opts.exclude.matches(c.Module)
+			if selected {
+				report.MatchedModules = append(report.MatchedModules, c.Module)
+				report.ModuleVersions = append(report.ModuleVersions, scanModuleVersion{
+					Name:   c.Module,
+					Before: reportpkg.SanitizeVersion(c.OldVersion),
+					After:  reportpkg.SanitizeVersion(c.NewVersion),
+				})
+			}
+		}
+		if selected {
+			ids = append(ids, i)
+		}
+	}
+	report.Changed = len(ids)
+	var batch ai.Batch
+	for _, id := range ids {
+		c := r.Changes[id]
+		v, err := r.File(ctx, c)
+		if err != nil {
+			return err
+		}
+		full, err := batch.Append(id, c, v, nil)
+		if reason, ok := errors.AsType[ai.InputError](err); ok {
+			report.Excluded = append(report.Excluded, scanExclusion{Path: c.Path, Reason: reason.Error()})
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		report.Eligible++
+		if full.Len() > 0 {
+			if err := report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, full, stderr); err != nil {
+				return err
+			}
+		}
+	}
+	if batch.Len() > 0 {
+		return report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, batch, stderr)
+	}
+	return ctx.Err()
+}
+
+// batch accounts for b in report and, unless running in dry-run mode, sends b
+// to client, revalidates the reviewed files, and records any findings.
+func (report *scanReport) batch(ctx context.Context, r *review.Session, client *ai.Client, log *slog.Logger, opts ai.Options, b ai.Batch, stderr io.Writer) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	report.Batches++
+	report.InputBytes += int64(b.PromptBytes())
+	mod := b.File(0).Change.Module
+	if report.DryRun {
+		log.Debug("planned scan batch",
+			slog.String("module", display.Text(mod)),
+			slog.Int("batch", report.Batches),
+			slog.Int("files", b.Len()),
+			slog.Int("prompt_bytes", b.PromptBytes()),
+		)
+		return nil
+	}
+	if stderr != nil {
+		if report.Batches == 1 && !opts.APIOnly {
+			if warning := client.CLIAuthWarning(opts.Provider); warning != "" {
+				fmt.Fprintf(stderr, "Warning: %s\n", warning)
+			}
+		}
+		fmt.Fprintf(stderr, "Reviewing %s (batch %d, %d files)…\n", display.Text(mod), report.Batches, b.Len())
+	}
+	notes, model, err := client.ReviewBatch(ctx, r.RepoRoot(), opts, b)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			err = fmt.Errorf("timed out after %s", ai.Timeout)
+		}
+		log.Debug("scan batch failed",
+			slog.String("module", display.Text(mod)),
+			slog.Int("batch", report.Batches),
+			slog.String("error", display.Text(err.Error())),
+		)
+		return fmt.Errorf("%s review of %s (batch %d): %w", opts.Provider, mod, report.Batches, err)
+	}
+	if !review.ValidModel(model) {
+		model = opts.Model
+	}
+	// Findings may rely on more than one file in the same prompt.
+	for i := range b.Len() {
+		if err := r.Validate(b.File(i).Change); err != nil {
+			return err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for i := range b.Len() {
+		f := b.File(i)
+		for _, n := range notes[f.ID] {
+			side := "new"
+			if n.Old {
+				side = "old"
+			}
+			if n.RedFlag {
+				report.RedFlags++
+			}
+			report.Findings = append(report.Findings, scanFinding{Assessment: n.Assessment, Path: f.Change.Path, Module: f.Change.Module,
+				Side: side, Start: n.Start, End: n.End, Comment: n.Comment, Model: model})
+		}
+	}
+	report.Reviewed += b.Len()
+	return nil
+}
+
+// text formats the comparison as a single-line summary for plain-text scan output.
+func (c scanComparison) text() string {
+	short := func(h string) string { return h[:min(7, len(h))] }
+	if c.Target == "" {
+		base := display.Text(c.Base)
+		if c.BaseCommit != "" {
+			return fmt.Sprintf("%s (%s) → working tree", base, short(c.BaseCommit))
+		}
+		return fmt.Sprintf("%s → working tree", base)
+	}
+	header := display.Text(c.Base) + ".." + display.Text(c.Target)
+	if c.MergeBase {
+		header = display.Text(c.Base) + "..." + display.Text(c.Target)
+	}
+	if c.BaseCommit != "" && c.TargetCommit != "" {
+		if c.MergeBase {
+			return fmt.Sprintf("%s (merge base %s → %s)", header, short(c.BaseCommit), short(c.TargetCommit))
+		}
+		return fmt.Sprintf("%s (%s → %s)", header, short(c.BaseCommit), short(c.TargetCommit))
+	}
+	return header
+}
+
+// formatVersionDelta formats a module's before and after versions for plain-text output.
+func formatVersionDelta(before, after string) string {
+	switch {
+	case before == "" && after == "":
+		return ""
+	case before == "":
+		return "added " + after
+	case after == "":
+		return "removed " + before
+	case before == after:
+		return after
+	default:
+		return before + " → " + after
+	}
+}
+
+// markdown renders report as sanitized GitHub-flavored Markdown.
+func (report *scanReport) markdown() string {
+	in := reportpkg.ScanMarkdownInput{
+		Provider:       ai.ProviderName(report.Provider),
+		Model:          display.Text(report.Model),
+		DryRun:         report.DryRun,
+		ChangedModules: report.ChangedModules,
+		Changed:        report.Changed,
+		Eligible:       report.Eligible,
+		Reviewed:       report.Reviewed,
+		Batches:        report.Batches,
+		InputBytes:     report.InputBytes,
+		Error:          display.Text(report.Error),
+	}
+	if report.Comparison != nil {
+		in.Comparison = &reportpkg.Comparison{
+			Base:         display.Text(report.Comparison.Base),
+			Target:       display.Text(report.Comparison.Target),
+			MergeBase:    report.Comparison.MergeBase,
+			BaseCommit:   report.Comparison.BaseCommit,
+			TargetCommit: report.Comparison.TargetCommit,
+			Module:       display.Text(report.Comparison.Module),
+		}
+	}
+	for _, m := range report.MatchedModules {
+		in.MatchedModules = append(in.MatchedModules, display.Text(m))
+	}
+	for _, m := range report.ModuleVersions {
+		in.ModuleVersions = append(in.ModuleVersions, reportpkg.ModuleChange{
+			Name:   display.Text(m.Name),
+			Before: display.Text(m.Before),
+			After:  display.Text(m.After),
+		})
+	}
+	for _, ex := range report.Excluded {
+		in.Excluded = append(in.Excluded, reportpkg.ExcludedFile{Path: display.Text(ex.Path), Reason: display.Text(ex.Reason)})
+	}
+	for _, f := range report.Findings {
+		loc := fmt.Sprintf("%s:%d", display.Text(f.Path), f.Start)
+		if f.Start != f.End {
+			loc = fmt.Sprintf("%s:%d-%d", display.Text(f.Path), f.Start, f.End)
+		}
+		if f.Side != "" {
+			loc += " (" + display.Text(f.Side) + ")"
+		}
+		model := display.Text(cmp.Or(f.Model, report.Model))
+		in.Findings = append(in.Findings, reportpkg.ScanFinding{
+			Location: loc,
+			Author:   reportpkg.FormatAuthor(ai.ProviderName(report.Provider), model, false),
+			Text:     reportpkg.FormatNoteText(cmp.Or(report.Provider, "ai"), display.Multiline(f.Comment), display.Multiline(f.Evidence), display.Multiline(f.Check)),
+			RedFlag:  f.RedFlag,
+		})
+	}
+	return reportpkg.FormatScanMarkdown(in)
+}
+
+// write serializes report to out in json, markdown, or plain-text format.
+func (report *scanReport) write(out io.Writer, format string) error {
+	switch format {
+	case "json":
+		return json.NewEncoder(out).Encode(report)
+	case "markdown":
+		_, err := io.WriteString(out, report.markdown())
+		return err
+	}
+	w := bufio.NewWriter(out)
+	if report.DryRun {
+		fmt.Fprintln(w, "Dry run")
+		if report.Comparison != nil {
+			fmt.Fprintf(w, "Comparison: %s\n", report.Comparison.text())
+		}
+		fmt.Fprintf(w, "Files: %d changed, %d eligible, %d excluded\nPlanned requests: %d\nInput bytes: %d\n",
+			report.Changed, report.Eligible, len(report.Excluded), report.Batches, report.InputBytes)
+	} else {
+		if report.Comparison != nil {
+			fmt.Fprintf(w, "Comparison: %s\n", report.Comparison.text())
+		}
+		fmt.Fprintf(w, "Files: %d changed, %d reviewed, %d excluded\nFindings: %d · Red flags: %d\n",
+			report.Changed, report.Reviewed, len(report.Excluded), len(report.Findings), report.RedFlags)
+	}
+	if report.Error == "" && report.ChangedModules == 0 {
+		fmt.Fprintln(w, "No dependency modules changed.")
+	} else if report.ChangedModules > 0 && len(report.MatchedModules) == 0 {
+		fmt.Fprintf(w, "Changed modules: %d. None matched the module filters.\n", report.ChangedModules)
+	} else if len(report.MatchedModules) > 0 && (report.DryRun || len(report.MatchedModules) < report.ChangedModules) {
+		fmt.Fprintf(w, "Matched modules (%d of %d changed):\n", len(report.MatchedModules), report.ChangedModules)
+		versions := make(map[string]scanModuleVersion, len(report.ModuleVersions))
+		for _, mv := range report.ModuleVersions {
+			versions[mv.Name] = mv
+		}
+		for _, module := range report.MatchedModules {
+			if mv, ok := versions[module]; ok && (mv.Before != "" || mv.After != "") {
+				fmt.Fprintf(w, "  %s (%s)\n", display.Text(module), display.Text(formatVersionDelta(mv.Before, mv.After)))
+			} else {
+				fmt.Fprintln(w, "  "+display.Text(module))
+			}
+		}
+	}
+	for _, skip := range report.Excluded {
+		fmt.Fprintf(w, "Excluded %s: %s\n", display.Text(skip.Path), display.Text(skip.Reason))
+	}
+	writeIndented := func(label, body string) {
+		for i, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
+			if i == 0 {
+				fmt.Fprintln(w, "  "+label+": "+display.Text(line))
+			} else if line == "" {
+				fmt.Fprintln(w)
+			} else {
+				fmt.Fprintln(w, "    "+display.Text(line))
+			}
+		}
+	}
+	for _, f := range report.Findings {
+		if f.RedFlag {
+			fmt.Fprint(w, "[Red flag] ")
+		}
+		fmt.Fprintf(w, "%s:%d", display.Text(f.Path), f.Start)
+		if f.Start != f.End {
+			fmt.Fprintf(w, "-%d", f.End)
+		}
+		fmt.Fprintf(w, " (%s): ", f.Side)
+		for i, line := range strings.Split(strings.ReplaceAll(f.Comment, "\r\n", "\n"), "\n") {
+			if i > 0 && line != "" {
+				fmt.Fprint(w, "  ")
+			}
+			fmt.Fprintln(w, display.Text(line))
+		}
+		if f.Evidence != "" {
+			writeIndented("Evidence", f.Evidence)
+		}
+		if f.Check != "" {
+			writeIndented("Check", f.Check)
+		}
+	}
+	if report.Error != "" {
+		fmt.Fprintf(w, "Scan failed: %s\n", display.Text(report.Error))
+	}
+	return w.Flush()
+}
