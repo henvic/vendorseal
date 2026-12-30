@@ -1,0 +1,6 @@
+.DS_Store
+/vendorseal
+/vendorseal.exe
+*.test
+*.out
+coverage.*
