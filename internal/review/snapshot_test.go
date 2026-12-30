@@ -239,3 +239,122 @@ func TestLocateRespectsGOWORKOff(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckoutTreeOverridesHostGitConfig(t *testing.T) {
+	home := t.TempDir()
+	testrepo.Write(t, home, ".gitconfig", "[core]\n\tautocrlf = true\n\tsymlinks = false\n")
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+
+	dir := testrepo.New(t)
+	testrepo.Write(t, dir, "go.mod", testrepo.GoMod("v1.0.0", "./dep"))
+	testrepo.Write(t, dir, "app.go", "package app\nimport _ \""+testrepo.Module+"\"\n")
+	linked := os.Symlink("./dep", filepath.Join(dir, "linked")) == nil
+	base := testrepo.Tree(t, dir)
+
+	r, err := Open(t.Context(), dir, Options{Base: base, IncludeUnchanged: true, Env: testEnv()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if len(r.Changes) != 0 {
+		t.Fatalf("host core.autocrlf leaked into base snapshot: %+v", r.Changes)
+	}
+	p, err := r.StageBase(t.Context(), t.TempDir(), Target{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if linked {
+		if info, err := os.Lstat(filepath.Join(p.Project, "linked")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("host core.symlinks leaked into base checkout: %v, %v", info, err)
+		}
+	}
+}
+
+func TestRepairCopiedDirLinks(t *testing.T) {
+	t.Parallel()
+	dst := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dst, "app"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	specs := []struct{ name, target string }{
+		// Create every symlink before its target exists so Windows initially
+		// creates all of them as file symlinks.
+		{"alink", "zdir"},
+		{"app/alias", "linked"},
+		{"app/sublink", "linked/sub"},
+		{"app/linked", "../dep"},
+		{"app/filelink", "../zdir/data.txt"},
+		{"app/dangling", "missing"},
+		{"app/cycleA", "cycleB"},
+		{"app/cycleB", "cycleA"},
+	}
+	var links []copiedLink
+	for _, s := range specs {
+		name := filepath.FromSlash(s.name)
+		out := filepath.Join(dst, name)
+		if err := os.Symlink(s.target, out); err != nil {
+			t.Skipf("symlinks unavailable: %v", err)
+		}
+		links = append(links, copiedLink{name: name, out: out, target: s.target})
+	}
+	testrepo.Write(t, dst, "dep/sub/file.go", "package sub\n")
+	testrepo.Write(t, dst, "zdir/data.txt", "ok\n")
+	if err := repairCopiedDirLinks(dst, links); err != nil {
+		t.Fatal(err)
+	}
+	for _, dirPath := range []string{"alink", "app/alias", "app/sublink", "app/linked"} {
+		full := filepath.Join(dst, filepath.FromSlash(dirPath))
+		if info, err := os.Lstat(full); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s is not a symlink: %v, %v", dirPath, info, err)
+		}
+		entries, err := os.ReadDir(full)
+		if err != nil || len(entries) == 0 {
+			t.Errorf("ReadDir(%s) = %v, %v", dirPath, entries, err)
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dst, "app", "filelink")); err != nil || string(data) != "ok\n" {
+		t.Errorf("file symlink broken: %q, %v", data, err)
+	}
+	for _, unchanged := range []string{"app/dangling", "app/cycleA", "app/cycleB"} {
+		if info, err := os.Lstat(filepath.Join(dst, filepath.FromSlash(unchanged))); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Errorf("%s missing after repair: %v, %v", unchanged, info, err)
+		}
+	}
+}
+
+func TestCopyWorkingTreeNestedSymlinkChain(t *testing.T) {
+	t.Parallel()
+	repo := t.TempDir()
+	testrepo.Write(t, repo, "dep/dep.go", "package dep\n")
+	testrepo.Write(t, repo, "app/go.mod", "module example.org/app\n")
+	testrepo.Write(t, repo, "zdir/data.txt", "root\n")
+	if err := os.Symlink("../dep", filepath.Join(repo, "app", "linked")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink("linked", filepath.Join(repo, "app", "alias")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("zdir", filepath.Join(repo, "alink")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, start, checkDir, checkFile string
+	}{
+		{"nested chain", "app", "app/alias", "app/alias/dep.go"},
+		{"repo root", ".", "alink", "alink/data.txt"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dst := t.TempDir()
+			if err := copyWorkingTree(t.Context(), repo, dst, tc.start, false, testEnv()); err != nil {
+				t.Fatal(err)
+			}
+			if entries, err := os.ReadDir(filepath.Join(dst, filepath.FromSlash(tc.checkDir))); err != nil || len(entries) == 0 {
+				t.Fatalf("ReadDir(%s) = %v, %v", tc.checkDir, entries, err)
+			}
+			if _, err := os.Stat(filepath.Join(dst, filepath.FromSlash(tc.checkFile))); err != nil {
+				t.Fatalf("Stat(%s): %v", tc.checkFile, err)
+			}
+		})
+	}
+}

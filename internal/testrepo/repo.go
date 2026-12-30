@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -132,19 +133,128 @@ func Tree(tb testing.TB, dir string) string {
 // Git runs a git subcommand inside dir and returns its trimmed output.
 func Git(tb testing.TB, dir string, args ...string) string {
 	tb.Helper()
-	if args[0] == "init" && !mainInitialized.Load() {
+	isInit := len(args) > 0 && args[0] == "init"
+	if isInit && !mainInitialized.Load() {
 		tb.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 		tb.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 		tb.Setenv("GIT_ATTR_NOSYSTEM", "1")
 		ConfigDir(tb)
 	}
-	cmd := tool.Command(tb.Context(), "git", args...)
+	gitArgs := args
+	if isInit {
+		// GIT_CONFIG_NOSYSTEM=1 hides Git for Windows's etc/gitconfig, which
+		// causes Windows git init to default core.symlinks to false and skip
+		// probing real filesystem symlink support. Enable it during init so
+		// Git probes whether symlinks actually work on this host.
+		gitArgs = append([]string{"-c", "core.symlinks=true"}, args...)
+	}
+	cmd := tool.Command(tb.Context(), "git", gitArgs...)
 	cmd.Dir = dir
 	out, err := tool.Output(cmd)
 	if err != nil {
 		tb.Fatalf("git %v: %v", args, err)
 	}
+	if isInit {
+		initTestRepoConfig(tb, initTargetDir(dir, args[1:]))
+	}
 	return strings.TrimSpace(string(out))
+}
+
+// initTargetDir returns the repository directory created by a git init call in dir.
+func initTargetDir(dir string, args []string) string {
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			if i+1 < len(args) {
+				return resolveInitDir(dir, args[i+1])
+			}
+			return dir
+		}
+		if initValueOption(arg) {
+			i++ // skip the option's separate argument
+			continue
+		}
+		if len(arg) > 1 && strings.HasPrefix(arg, "-") {
+			continue
+		}
+		return resolveInitDir(dir, arg)
+	}
+	return dir
+}
+
+// initValueOption reports whether arg is a git init option (including unique
+// long-option abbreviations) that consumes the next argument.
+func initValueOption(arg string) bool {
+	if arg == "-b" {
+		return true
+	}
+	if !strings.HasPrefix(arg, "--") {
+		// Combined short flags ending in 'b' (e.g. "-qb main") consume the next argument.
+		return strings.HasPrefix(arg, "-") && len(arg) > 2 && arg[len(arg)-1] == 'b' &&
+			strings.TrimLeft(arg[1:len(arg)-1], "q") == ""
+	}
+	if len(arg) <= 2 || strings.ContainsRune(arg, '=') {
+		return false
+	}
+	var match string
+	for _, opt := range []struct {
+		name     string
+		hasValue bool
+	}{
+		{"--bare", false},
+		{"--initial-branch", true},
+		{"--object-format", true},
+		{"--quiet", false},
+		{"--ref-format", true},
+		{"--separate-git-dir", true},
+		{"--shared", false},
+		{"--template", true},
+	} {
+		if !strings.HasPrefix(opt.name, arg) {
+			continue
+		}
+		if match != "" || !opt.hasValue {
+			return false
+		}
+		match = opt.name
+	}
+	return match != ""
+}
+
+// resolveInitDir resolves a git init target directory relative to dir.
+func resolveInitDir(dir, target string) string {
+	if filepath.IsAbs(target) {
+		return target
+	}
+	return filepath.Join(dir, target)
+}
+
+// initTestRepoConfig pins local repository settings so review subprocesses
+// (which strip GIT_* env vars) do not inherit host core.autocrlf or disabled
+// core.symlinks defaults from system/global Git config.
+func initTestRepoConfig(tb testing.TB, repoDir string) {
+	tb.Helper()
+	set := func(key, value string) {
+		tb.Helper()
+		cmd := tool.Command(tb.Context(), "git", "config", key, value)
+		cmd.Dir = repoDir
+		if _, err := tool.Output(cmd); err != nil {
+			tb.Fatalf("git config %s %s: %v", key, value, err)
+		}
+	}
+	set("core.autocrlf", "false")
+	check := tool.Command(tb.Context(), "git", "config", "--local", "--get", "core.symlinks")
+	check.Dir = repoDir
+	out, err := check.Output()
+	if err != nil {
+		exit, ok := errors.AsType[*exec.ExitError](err)
+		if !ok || exit.ExitCode() != 1 {
+			tb.Fatalf("git config --local --get core.symlinks: %v", err)
+		}
+		set("core.symlinks", "true")
+	} else if strings.TrimSpace(string(out)) == "" {
+		set("core.symlinks", "true")
+	}
 }
 
 // configDirs maps each testing.TB to its isolated configuration directory.

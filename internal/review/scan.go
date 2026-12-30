@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/henvic/vendorseal/internal/tool"
@@ -179,8 +180,28 @@ func (p *ScanProject) UseModules(ctx context.Context) error {
 			return errors.Join(fmt.Errorf("check staged link %q: %w", name, err), os.Rename(vendor, p.dir))
 		}
 	}
+	if runtime.GOOS == "windows" && len(p.missingLinks) > 0 {
+		if err := repairStagedDirLinks(src, root, p.missingLinks); err != nil {
+			return errors.Join(err, os.Rename(vendor, p.dir))
+		}
+	}
 	p.dir, p.work, p.Patterns = dir, work, patterns
 	return nil
+}
+
+// repairStagedDirLinks recreates directory symlinks in missing once vendor has
+// been installed so Windows sets SYMBOLIC_LINK_FLAG_DIRECTORY on links whose
+// targets were previously absent.
+func repairStagedDirLinks(src string, root *os.Root, missing []string) error {
+	links := make([]copiedLink, 0, len(missing))
+	for _, name := range missing {
+		target, err := root.Readlink(name)
+		if err != nil {
+			return err
+		}
+		links = append(links, copiedLink{name: name, out: filepath.Join(src, name), target: target})
+	}
+	return repairCopiedDirLinks(src, links)
 }
 
 // ScanMetadataError indicates unusable parent module metadata. The

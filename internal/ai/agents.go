@@ -15,6 +15,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -399,11 +400,28 @@ var errAgyAuth = errors.New("agy authentication failed")
 // errAgyTool reports that agy emitted an unexpected tool event during review.
 var errAgyTool = errors.New("agy reported an unexpected tool during review")
 
+// agyResultError reports a recognized terminal error status from agy's result event.
+type agyResultError struct {
+	status string
+}
+
+func (e agyResultError) Error() string {
+	return "agy reported review status " + e.status
+}
+
+// agyStreamLimit caps the total stdout bytes accepted from an agy review stream (2 MiB).
+const agyStreamLimit = 2 << 20
+
+// agyExitGrace bounds how long runAgyReview waits for agy to drain remaining
+// stdout, flush stderr diagnostics, and exit after a terminal error result.
+const agyExitGrace = 2 * time.Second
+
 // runAgyReview launches agy in stream-json mode, verifies the initialized
 // session agent before sending prompt, and returns the final review response.
 // init.tools describes agy's global catalog; its Gemini request applies the
 // profile's allowlist and adds manage_task for bookkeeping inside the isolated session.
 func runAgyReview(ctx context.Context, cli providerCLI, work string, env, args []string, prompt []byte) ([]byte, error) {
+	parentCtx := ctx
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	cmd := cli.command(ctx, args...)
@@ -429,18 +447,43 @@ func runAgyReview(ctx context.Context, cli providerCLI, work string, env, args [
 		stdin.Close()
 		stdout.Close()
 	})
-	response, err := readAgyReview(ctx, stdout, stdin, prompt)
+	limited := &io.LimitedReader{R: stdout, N: agyStreamLimit + 1}
+	var grace *time.Timer
+	var graceExpired atomic.Bool
+	defer func() {
+		if grace != nil {
+			grace.Stop()
+		}
+	}()
+	onTerminalError := func() {
+		// Close stdin so a CLI blocked on input can exit, and bound how long
+		// it may continue draining valid trailing events and flushing stderr.
+		stdin.Close()
+		if grace == nil {
+			grace = time.AfterFunc(agyExitGrace, func() {
+				graceExpired.Store(true)
+				cancel()
+			})
+		}
+	}
+	response, err := readAgyStream(ctx, limited, stdin, prompt, onTerminalError)
 	stop()
 	ctxErr := ctx.Err()
 	if err != nil {
-		cancel()
+		stdin.Close()
+		if _, ok := errors.AsType[agyResultError](err); !ok || ctxErr != nil {
+			cancel()
+		}
 	}
 	waitErr := cmd.Wait()
 	if stderr.exceeded {
 		return nil, errAgyOutputLimit
 	}
-	if ctxErr != nil {
+	if ctxErr != nil && !graceExpired.Load() {
 		return nil, ctxErr
+	}
+	if err != nil && parentCtx.Err() != nil {
+		return nil, parentCtx.Err()
 	}
 	if err == nil {
 		if ctx.Err() != nil {
@@ -451,8 +494,14 @@ func runAgyReview(ctx context.Context, cli providerCLI, work string, env, args [
 		}
 	}
 	if err != nil {
+		if errors.Is(err, errAgyOutputLimit) {
+			return nil, err
+		}
 		switch reason := classifyStderr(errSample.buf.Bytes()); reason {
 		case authDiagnostic:
+			if errors.Is(err, errAgyAuth) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("%w: %w", err, errAgyAuth)
 		case "":
 			return nil, err
@@ -465,7 +514,11 @@ func runAgyReview(ctx context.Context, cli providerCLI, work string, env, args [
 
 // readAgyReview validates agy's init event before writing prompt to stdin and streaming the review response.
 func readAgyReview(ctx context.Context, stdout io.ReadCloser, stdin io.WriteCloser, prompt []byte) ([]byte, error) {
-	limited := &io.LimitedReader{R: stdout, N: (2 << 20) + 1}
+	return readAgyStream(ctx, &io.LimitedReader{R: stdout, N: agyStreamLimit + 1}, stdin, prompt, nil)
+}
+
+// readAgyStream validates agy's init event before writing prompt to stdin and streaming the review response from limited.
+func readAgyStream(ctx context.Context, limited *io.LimitedReader, stdin io.WriteCloser, prompt []byte, onTerminalError func()) ([]byte, error) {
 	stream := bufio.NewReader(limited)
 	line, err := stream.ReadBytes('\n')
 	if limited.N == 0 {
@@ -491,7 +544,7 @@ func readAgyReview(ctx context.Context, stdout io.ReadCloser, stdin io.WriteClos
 		sent <- errors.Join(err, stdin.Close())
 	}()
 	report, _ := ctx.Value(conversationKey{}).(func(string, []byte))
-	response, err := agyStreamOutput(stream, report)
+	response, err := agyStreamOutput(stream, report, onTerminalError)
 	if limited.N == 0 {
 		err = errAgyOutputLimit
 	}
@@ -505,12 +558,16 @@ func readAgyReview(ctx context.Context, stdout io.ReadCloser, stdin io.WriteClos
 }
 
 // agyStreamOutput consumes agy stream-json events, enforces tool and status invariants, forwards text deltas, and returns the final response.
-func agyStreamOutput(stream *bufio.Reader, report func(string, []byte)) ([]byte, error) {
+func agyStreamOutput(stream *bufio.Reader, report func(string, []byte), onTerminalError func()) ([]byte, error) {
 	var response []byte
+	var resultErr error
 	var draftBytes int
 	for {
 		line, err := stream.ReadBytes('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
+			if resultErr != nil {
+				return nil, resultErr
+			}
 			return nil, err
 		}
 		if len(bytes.TrimSpace(line)) == 0 {
@@ -543,7 +600,7 @@ func agyStreamOutput(stream *bufio.Reader, report func(string, []byte)) ([]byte,
 			// failed calls. The final result can still report SUCCESS.
 			step := event.Step
 			if step.Type != "tool" && step.Tool == "" && step.ToolInfo == nil {
-				if step.Type == "agent_response" && step.Delta != "" && response == nil && report != nil {
+				if step.Type == "agent_response" && step.Delta != "" && response == nil && resultErr == nil && report != nil {
 					draftBytes += len(step.Delta)
 					if draftBytes <= outputLimit {
 						report("delta", []byte(step.Delta))
@@ -565,7 +622,7 @@ func agyStreamOutput(stream *bufio.Reader, report func(string, []byte)) ([]byte,
 			// A standalone tool event is outside the verified stream format.
 			return nil, errAgyTool
 		case "result":
-			if response != nil {
+			if response != nil || resultErr != nil {
 				return nil, errors.New("agy returned multiple review results")
 			}
 			// Report known protocol statuses without exposing arbitrary provider output.
@@ -574,8 +631,12 @@ func agyStreamOutput(stream *bufio.Reader, report func(string, []byte)) ([]byte,
 				if strings.TrimSpace(event.Result.Response) == "" {
 					return nil, errors.New("agy returned SUCCESS with an empty review")
 				}
+				response = []byte(event.Result.Response)
 			case "ERROR", "FAILURE", "FAILED", "CANCELLED", "CANCELED", "RESOURCE_EXHAUSTED", "UNAVAILABLE", "DEADLINE_EXCEEDED":
-				return nil, fmt.Errorf("agy reported review status %s", event.Result.Status)
+				resultErr = agyResultError{status: event.Result.Status}
+				if onTerminalError != nil {
+					onTerminalError()
+				}
 			case "UNAUTHENTICATED":
 				return nil, errAgyAuth
 			case "":
@@ -583,8 +644,10 @@ func agyStreamOutput(stream *bufio.Reader, report func(string, []byte)) ([]byte,
 			default:
 				return nil, errors.New("agy returned an unrecognized review status")
 			}
-			response = []byte(event.Result.Response)
 		}
+	}
+	if resultErr != nil {
+		return nil, resultErr
 	}
 	if response == nil {
 		return nil, errors.New("agy returned no review result")

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -153,12 +154,18 @@ func (git gitTool) checkoutTree(ctx context.Context, repo, dir, db, tree, rel st
 	if err != nil && !exitCode(err, 1) {
 		return err
 	}
+	effective := make(map[string]string, 3)
 	for entry := range strings.SplitSeq(string(config), "\x00") {
 		if entry != "" {
 			key, value, set := strings.Cut(entry, "\n")
 			if !set {
 				value = "true"
 			}
+			effective[strings.ToLower(key)] = value
+		}
+	}
+	for _, key := range []string{"core.autocrlf", "core.eol", "core.symlinks"} {
+		if value, ok := effective[key]; ok {
 			args = append(args, "-c", key+"="+value)
 		}
 	}
@@ -262,6 +269,7 @@ func copyWorkingTree(ctx context.Context, repo, dst, start string, vendoring boo
 		excluded[mode] = append(excluded[mode], info)
 	}
 	var needSiblings bool
+	var links []copiedLink
 	copyEntry := func(name string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -298,6 +306,7 @@ func copyWorkingTree(ctx context.Context, repo, dst, start string, vendoring boo
 			if name == start || linkNeedsSiblings(target) {
 				needSiblings = true
 			}
+			links = append(links, copiedLink{name: name, out: out, target: target})
 			return os.Symlink(target, out)
 		case d.Type().IsRegular():
 			in, err := root.Open(name)
@@ -341,6 +350,64 @@ func copyWorkingTree(ctx context.Context, repo, dst, start string, vendoring boo
 				return err
 			}
 		}
+	}
+	if runtime.GOOS == "windows" && len(links) > 0 {
+		return repairCopiedDirLinks(dst, links)
+	}
+	return nil
+}
+
+// copiedLink records a symlink copied into a staged working tree.
+type copiedLink struct {
+	name, out, target string
+}
+
+// repairCopiedDirLinks recreates directory symlinks under dst in target-first
+// order so Windows assigns SYMBOLIC_LINK_FLAG_DIRECTORY even when a symlink
+// (or chain of symlinks) was originally created before its target existed.
+func repairCopiedDirLinks(dst string, links []copiedLink) error {
+	dstRoot, err := os.OpenRoot(dst)
+	if err != nil {
+		return err
+	}
+	defer dstRoot.Close()
+	var pending []copiedLink
+	for _, l := range links {
+		if info, err := dstRoot.Stat(l.name); err == nil && info.IsDir() {
+			pending = append(pending, l)
+		}
+	}
+	if len(pending) == 0 {
+		return nil
+	}
+	for _, l := range pending {
+		if err := os.Remove(l.out); err != nil {
+			return err
+		}
+	}
+	for len(pending) > 0 {
+		var next []copiedLink
+		progressed := false
+		for _, l := range pending {
+			target := filepath.Join(filepath.Dir(l.out), filepath.FromSlash(l.target))
+			if info, err := os.Stat(target); err == nil && info.IsDir() {
+				if err := os.Symlink(l.target, l.out); err != nil {
+					return err
+				}
+				progressed = true
+				continue
+			}
+			next = append(next, l)
+		}
+		if !progressed {
+			for _, l := range next {
+				if err := os.Symlink(l.target, l.out); err != nil {
+					return err
+				}
+			}
+			break
+		}
+		pending = next
 	}
 	return nil
 }

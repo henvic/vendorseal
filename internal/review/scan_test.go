@@ -54,8 +54,15 @@ func TestStageLinkToReviewedVendor(t *testing.T) {
 	dir := testrepo.New(t)
 	testrepo.Write(t, dir, "go.mod", "module example.org/app\n")
 	testrepo.Write(t, dir, "vendor/modules.txt", "")
+	testrepo.Write(t, dir, "vendor/"+testrepo.Module+"/dep.go", "package dep\n")
 	if err := os.Symlink("vendor/modules.txt", filepath.Join(dir, "dependencies")); err != nil {
 		t.Skipf("symlink unavailable: %v", err)
+	}
+	if err := os.Symlink("vendor/"+testrepo.Module, filepath.Join(dir, "depdir")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("depdir", filepath.Join(dir, "depalias")); err != nil {
+		t.Fatal(err)
 	}
 	r, err := Open(t.Context(), dir, Options{Base: testrepo.Tree(t, dir), IncludeUnchanged: true, Env: testEnv()})
 	if err != nil {
@@ -70,9 +77,36 @@ func TestStageLinkToReviewedVendor(t *testing.T) {
 		if err := p.UseModules(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		if info, err := os.Stat(filepath.Join(p.Project, "dependencies")); err != nil || !info.Mode().IsRegular() {
-			t.Fatalf("link to installed vendor: %v, %v", info, err)
+		checkLinks := func() {
+			t.Helper()
+			if info, err := os.Lstat(filepath.Join(p.Project, "dependencies")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+				t.Fatalf("staged link type: %v, %v", info, err)
+			}
+			if info, err := os.Stat(filepath.Join(p.Project, "dependencies")); err != nil || !info.Mode().IsRegular() {
+				t.Fatalf("link to installed vendor: %v, %v", info, err)
+			}
+			for _, link := range []string{"depdir", "depalias"} {
+				full := filepath.Join(p.Project, link)
+				if info, err := os.Lstat(full); err != nil || info.Mode()&os.ModeSymlink == 0 {
+					t.Fatalf("staged vendor dir link %s type: %v, %v", link, info, err)
+				}
+				if entries, err := os.ReadDir(full); err != nil || len(entries) == 0 {
+					t.Fatalf("ReadDir(%s) = %v, %v", link, entries, err)
+				}
+			}
 		}
+		checkLinks()
+		// Also exercise the Windows repair helper directly on non-Windows hosts.
+		root, err := os.OpenRoot(filepath.Join(p.root, "repo"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = repairStagedDirLinks(filepath.Join(p.root, "repo"), root, p.missingLinks)
+		root.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkLinks()
 	}
 }
 
@@ -246,6 +280,9 @@ func TestNestedBaseLinkedSource(t *testing.T) {
 		p, err := stage(t.Context(), t.TempDir(), Target{})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if info, err := os.Lstat(filepath.Join(p.Project, "linked")); err != nil || info.Mode()&os.ModeSymlink == 0 {
+			t.Fatalf("staged sibling link type: %v, %v", info, err)
 		}
 		if _, err := os.Stat(filepath.Join(p.Project, "linked", "dep.go")); err != nil {
 			t.Fatal(err)

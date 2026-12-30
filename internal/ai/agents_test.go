@@ -19,7 +19,7 @@ import (
 )
 
 func agyReviewOutput(data []byte) ([]byte, error) {
-	return agyStreamOutput(bufio.NewReader(bytes.NewReader(data)), nil)
+	return agyStreamOutput(bufio.NewReader(bytes.NewReader(data)), nil, nil)
 }
 
 func TestRestrictedReviewProfiles(t *testing.T) {
@@ -332,7 +332,18 @@ echo '{"event":"result","result":{"status":"SUCCESS","response":"ok"}}'`, ""},
 		{"output limit while input blocked", `dd if=/dev/zero bs=65536 count=33 2>/dev/null
 exec sleep 30`, errAgyOutputLimit.Error()},
 		{"early auth error while input blocked", `echo '{"event":"result","result":{"status":"UNAUTHENTICATED"}}'
+echo 'HTTP 401' >&2
 exit 1`, errAgyAuth.Error()},
+		{"trailing stderr after error result", `echo '{"event":"result","result":{"status":"ERROR"}}'
+/bin/sh -c 'echo HTTP 401 >&2'
+exit 1`, "agy reported review status ERROR: " + errAgyAuth.Error()},
+		{"buffered stdout before trailing stderr", `echo '{"event":"result","result":{"status":"ERROR"}}'
+awk 'BEGIN { for (i = 0; i < 8000; i++) print "{\"event\":\"status\"}" }'
+echo 'HTTP 401' >&2
+exit 1`, "agy reported review status ERROR: " + errAgyAuth.Error()},
+		{"stdout limit during error drain", `echo '{"event":"result","result":{"status":"ERROR"}}'
+awk 'BEGIN { for (i = 0; i < 120000; i++) print "{\"event\":\"status\"}" }'
+exec sleep 30`, errAgyOutputLimit.Error()},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -365,6 +376,36 @@ func TestAgyCancellation(t *testing.T) {
 			_, err := runAgyReview(ctx, providerCLI{path: "/bin/sh"}, t.TempDir(), []string{"PATH=/usr/bin:/bin"}, []string{"-c", tt.script}, bytes.Repeat([]byte("x"), maxInputBytes))
 			if !errors.Is(err, context.DeadlineExceeded) {
 				t.Errorf("canceled provider returned %v", err)
+			}
+		})
+	}
+}
+
+func TestAgyProtocolViolationTerminatesImmediately(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a Unix shell fixture")
+	}
+	const init = "echo '{\"event\":\"init\",\"init\":{\"agent\":\"vendorseal-review\"}}'\n"
+	for _, tt := range []struct {
+		name, script, want string
+	}{
+		{"second session", init + "echo '{\"event\":\"init\",\"init\":{\"agent\":\"vendorseal-review\"}}'\nexec sleep 30", "another session"},
+		{"malformed json", init + "echo 'not-json'\nexec sleep 30", "invalid stream output"},
+		{"unexpected tool", init + "echo '{\"event\":\"tool_use\"}'\nexec sleep 30", errAgyTool.Error()},
+		{"tool after error result", init + "echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\"}}'\necho '{\"event\":\"tool_use\"}'\nexec sleep 30", errAgyTool.Error()},
+		{"second session after error result", init + "echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\"}}'\necho '{\"event\":\"init\",\"init\":{\"agent\":\"vendorseal-review\"}}'\nexec sleep 30", "another session"},
+		{"second result after error result", init + "echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\"}}'\necho '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"ok\"}}'\nexec sleep 30", "multiple review results"},
+		{"malformed json after error result", init + "echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\"}}'\necho 'not-json'\nexec sleep 30", "invalid stream output"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			// Shorter than agyExitGrace so waiting for a grace period fails with DeadlineExceeded.
+			ctx, cancel := context.WithTimeout(t.Context(), agyExitGrace/2)
+			defer cancel()
+			_, err := runAgyReview(ctx, providerCLI{path: "/bin/sh"}, t.TempDir(), []string{"PATH=/usr/bin:/bin"}, []string{"-c", tt.script}, []byte("fixture"))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("got %v; want error containing %q", err, tt.want)
 			}
 		})
 	}
