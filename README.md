@@ -1,4 +1,7 @@
 # vendorseal
+
+<img align="right" src="internal/webui/static/vendorseal.svg" width="140" alt="Vendorseal mascot">
+
 [![Go Reference](https://pkg.go.dev/badge/github.com/henvic/vendorseal.svg)](https://pkg.go.dev/github.com/henvic/vendorseal)
 [![Build Status](https://github.com/henvic/vendorseal/workflows/Tests/badge.svg)](https://github.com/henvic/vendorseal/actions?query=workflow%3ATests)
 [![Coverage Status](https://coveralls.io/repos/henvic/vendorseal/badge.svg)](https://coveralls.io/r/henvic/vendorseal)
@@ -33,6 +36,8 @@ Projects without vendor/ use temporary dependency snapshots.
     	Git revision to compare with the working tree (default HEAD)
   -debug
     	write structured debug logs to stderr
+  -local
+        limit AI reviews to Ollama, LM Studio and VENDORSEAL_LOCAL_URL
   -module string
     	review only the dependency with this module path
   -no-browser
@@ -61,14 +66,12 @@ Run `vendorseal scan -help` for CI scan flags.
 ## AI-assisted review
 
 Uses direct HTTPS APIs when an API key is set (no CLI required), or your locally
-installed CLI after confirmation in the web UI.
+installed CLI after confirmation in the web UI (verify terms of service of your AI provider).
 
-| Provider | `--provider` | Authentication |
-| --- | --- | --- |
-| OpenAI / Codex | `codex` (`openai`) | `CODEX_API_KEY`, `OPENAI_API_KEY`, or `codex` CLI |
-| Anthropic / Claude Code | `claude` (`anthropic`) | `ANTHROPIC_API_KEY`, `CLAUDE_CODE_OAUTH_TOKEN`, or `claude` CLI |
-| Google Antigravity / Gemini | `agy` (`gemini`) | `GEMINI_API_KEY` or `agy` CLI |
-| Cursor Agent | `agent` | `CURSOR_API_KEY` or `agent` CLI |
+- **OpenAI / Codex** (`OPENAI_API_KEY` or `codex` CLI)
+- **Anthropic / Claude** (`ANTHROPIC_API_KEY` or `claude` CLI)
+- **Google Gemini / Antigravity** (`GEMINI_API_KEY` or `agy` CLI)
+- **Cursor Agent** (`CURSOR_API_KEY` or `agent` CLI)
 
 > [!WARNING]
 > Vendorseal is early alpha software, and most of the code here is AI generated.
