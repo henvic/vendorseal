@@ -697,7 +697,7 @@ document.addEventListener("keydown", e => {
     }
     return;
   }
-  if (e.target.closest?.("input,textarea,select,.model-menu") && !e.target.classList?.contains("review-check")) return;
+  if (e.target.closest?.("input,textarea,select,.model-menu,.import-popover") && !e.target.classList?.contains("review-check")) return;
   if (e.key === "?") {
     e.preventDefault();
     if (!e.repeat) showShortcuts(document.activeElement);

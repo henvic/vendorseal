@@ -71,16 +71,24 @@ function moduleVersion({before, after}) {
   return cell;
 }
 
-function importEvidence(name, dep) {
+function importEvidence(name, dep, focusOnRetry) {
   const panel = element("div", "import-evidence");
-  const meta = element("p", "requirement-source");
   const source = dep.file ? dep.file + (dep.line ? ":" + dep.line : "") : "";
   const requirement = source ? dep.kind + " requirement · " + source :
     dep.kind === "Unlisted" ? "No require directive in the project manifests." : "Requirement information unavailable.";
-  meta.textContent = requirement;
-  const result = element("div");
+  const result = element("div", "import-result");
   result.setAttribute("aria-live", "polite");
-  panel.append(element("h3", "", "Shortest import path"), meta, result);
+  panel.append(element("h3", "", "Shortest import path"), element("p", "requirement-source", requirement), result);
+  function retry() {
+    if (panel.contains(document.activeElement)) {
+      if (focusOnRetry) focusOnRetry();
+      else {
+        result.tabIndex = -1;
+        result.focus({preventScroll: true});
+      }
+    }
+    load();
+  }
   async function load() {
     result.textContent = "Finding import path…";
     try {
@@ -96,38 +104,90 @@ function importEvidence(name, dep) {
         result.textContent = "No import path found for " + path.platform + " with cgo disabled.";
         return;
       }
-      meta.textContent = requirement + (path.tool ? " · From a Go tool" : "");
       const chain = element("ol", "import-chain");
       chain.setAttribute("aria-label", "Packages in import order");
       chain.title = "Resolved for " + path.platform + " with cgo disabled";
       for (const pkg of path.packages) chain.append(element("li", "", pkg));
       result.replaceChildren(chain);
     } catch (error) {
-      result.replaceChildren("Couldn’t load the import path. " + error.message + " ", button("Retry", "quiet", load));
+      result.replaceChildren("Couldn’t load the import path. " + error.message + " ", button("Retry", "quiet", retry));
     }
   }
   load();
   return panel;
 }
 
-function moduleDetails(name, header) {
+function appendModuleWhy(controls, name, dep) {
+  const why = element("button", "action module-why", "Why this module?");
+  why.type = "button";
+  why.setAttribute("aria-haspopup", "dialog");
+  const panel = element("div", "import-popover");
+  panel.popover = "auto";
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Shortest import path");
+  why.popoverTargetElement = panel;
+  const close = button("×", "close-imports", () => panel.hidePopover());
+  close.setAttribute("aria-label", "Close import path");
+  close.autofocus = true;
+  panel.append(close);
+  let resizeController;
+  function position() {
+    if (!panel.isConnected) {
+      resizeController.abort();
+      return;
+    }
+    const rect = why.getBoundingClientRect();
+    const above = rect.top > window.innerHeight - rect.bottom;
+    panel.classList.toggle("above", above);
+    if (!CSS.supports("position-area", "bottom span-all")) {
+      const available = above ? rect.top : window.innerHeight - rect.bottom;
+      panel.style.setProperty("--right", (document.documentElement.clientWidth - rect.right) + "px");
+      panel.style.top = above ? "auto" : Math.max(0, rect.bottom) + "px";
+      panel.style.bottom = above ? Math.max(0, window.innerHeight - rect.top) + "px" : "auto";
+      panel.style.maxHeight = Math.max(80, available - 24) + "px";
+    }
+  }
+  panel.addEventListener("beforetoggle", event => {
+    resizeController?.abort();
+    if (event.newState !== "open") return;
+    if (!panel.querySelector(".import-evidence")) {
+      panel.append(importEvidence(name, dep, () => close.focus({preventScroll: true})));
+    }
+    resizeController = new AbortController();
+    window.addEventListener("resize", position, {signal: resizeController.signal});
+    position();
+  });
+  function dismissOnFocusOut({relatedTarget}) {
+    if (relatedTarget && relatedTarget !== why && !panel.contains(relatedTarget) && panel.matches(":popover-open")) panel.hidePopover();
+  }
+  why.addEventListener("focusout", dismissOnFocusOut);
+  panel.addEventListener("focusout", dismissOnFocusOut);
+  controls.append(why, panel);
+}
+
+function moduleDetails(name) {
   const back = element("a", "module-back", "← Modules");
   back.href = routeURL({panel: "modules"});
   onLinkClick(back, () => showModules());
-  view.replaceChildren(back, header);
   const module = reviewModules().find(m => m.name === name);
-  const dep = state.session.review.moduleDependencies?.[name];
+  const launch = button(module?.changed ? "Review module changes" : "Review module", "action", () => activeJob(state.jobs.last) ? actions.showAgents(state.jobs.last.id) : showModules(undefined, name));
+  launch.id = "module-review";
+  launch.dataset.label = launch.textContent;
+  launch.hidden = !module;
+  const controls = element("div", "module-actions");
+  controls.append(launch);
+  appendComparison(controls, state.session.review.moduleComparisons?.[name]);
+  const header = element("div", "review-heading module-heading");
+  header.append(element("h1", "heading", name), controls);
+  view.replaceChildren(back, header);
   if (!module) return;
+  const dep = state.session.review.moduleDependencies?.[name];
+  if (dep) appendModuleWhy(controls, name, dep);
   const sub = element("p", "overview-summary");
   sub.append(moduleVersion(module));
   if (dep?.file) sub.append(" · " + dep.kind + " dependency");
   sub.append(moduleFlagLink(name));
-  view.append(sub);
-  if (!dep) return;
-  const why = element("details", "module-why");
-  why.open = true;
-  why.append(element("summary", "", "Why this module?"), importEvidence(name, dep));
-  view.append(why);
+  header.append(sub);
 }
 
 function moduleChangesTable(className, columns) {
@@ -397,15 +457,7 @@ export async function showModule(name, fromKeyboard = false, index) {
   if (!fromKeyboard) mobileTree(false);
   renderTree();
   byId("main").scrollTop = 0;
-  const module = reviewModules().find(m => m.name === name);
-  const launch = button(module?.changed ? "Review module changes" : "Review module", "action", () => activeJob(state.jobs.last) ? actions.showAgents(state.jobs.last.id) : showModules(undefined, name));
-  launch.id = "module-review";
-  launch.dataset.label = launch.textContent;
-  launch.hidden = !module;
-  const header = element("div", "review-heading");
-  header.append(element("h1", "heading", name), launch);
-  appendComparison(header, review.moduleComparisons?.[name]);
-  moduleDetails(name, header);
+  moduleDetails(name);
   view.append(scannerSetup());
   if (review.vulnerabilities) {
     state.scans.moduleVulns?.cancel();

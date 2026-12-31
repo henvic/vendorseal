@@ -133,29 +133,23 @@ export function scannerSetup(summary) {
   return setup;
 }
 
-function comparisonScopeLabel(tool) {
-  const {review} = state.session;
-  if (tool === "Capslock") {
-    if (review.target) return review.mergeBase ? review.base + "..." + review.target : review.base + " → " + review.target;
-    return (review.base || "HEAD") + " → Working tree";
-  }
-  return review.target || "Working tree";
-}
-
 function scanPanel(heading, tool, endpoint, loading, render, subject = heading.textContent, onStatus) {
   const epoch = state.session.epoch;
   const section = element("section", "package-scan");
   section.setAttribute("aria-label", tool + " results for " + subject);
-  const header = element("header");
-  const snapshots = state.nav.panel === "module" ? "" : comparisonScopeLabel(tool);
-  const scopeText = platform => [tool, snapshots, platform, "cgo disabled"].filter(Boolean).join(" · ");
-  const scope = element("span", "", scopeText(state.session.review?.analysisTarget || "host platform"));
-  if (heading) header.append(heading);
-  header.append(scope);
+  const target = state.nav.panel === "findings" ? state.session.review.target || "Working tree" : "";
+  const scopeText = platform => [tool, target, platform, "cgo disabled"].filter(Boolean).join(" · ");
+  const scope = tool === "govulncheck" ? element("span", "scan-scope", scopeText(state.session.review.analysisTarget || "host platform")) : null;
+  if (heading) {
+    const header = element("header");
+    header.append(heading);
+    if (scope) header.append(scope);
+    section.append(header);
+  }
   const status = element("p");
   status.setAttribute("role", "status");
   const results = element("div");
-  section.append(header, status, results);
+  section.append(status, results);
 
   let request, working, files, loaded = false, failed = false;
   function showFailure(message) {
@@ -188,7 +182,7 @@ function scanPanel(heading, tool, endpoint, loading, render, subject = heading.t
         const data = report ?? await api(first, {signal, method: "POST"});
         if (signal.aborted || epoch !== state.session.epoch) return;
         state.scans.errors.delete(tool);
-        if (data.platform) scope.textContent = scopeText(data.platform);
+        if (scope && data.platform) scope.textContent = scopeText(data.platform);
         files = new Map(state.session.review.files.filter(f => f.status !== "D").map(f => [f.path, f]));
         results.replaceChildren();
         status.textContent = render(data, files, results, false);
@@ -227,12 +221,43 @@ function scanPanel(heading, tool, endpoint, loading, render, subject = heading.t
 }
 
 export function moduleCapabilities(name) {
+  const section = element("details", "module-capabilities");
+  section.open = true;
+  const summary = element("summary");
+  const heading = element("h2", "findings-heading", "Capslock findings");
+  const result = element("span", "cap-result");
+  result.setAttribute("role", "status");
+  heading.append(result);
+  summary.append(heading);
   const scan = scanPanel(null, "Capslock", "capabilities?module=" + encodeURIComponent(name),
-    "Analyzing capabilities…",
-    (data, files, results, compared) => renderModuleCapabilities(name, data, files, results, compared),
-    name);
-  scan.section.classList.add("module-capabilities");
-  return scan;
+    "Analyzing capabilities…", (data, files, results, compared) => {
+      renderModuleCapabilities(name, data, files, results, compared);
+      result.classList.remove("gained", "unchanged");
+      if (data.unavailable) {
+        result.textContent = "Unavailable";
+        return data.unavailable;
+      }
+      if (data.comparisonPending) return "Comparing with base…";
+      const partial = Boolean(data.skipped?.length || data.comparisonSkipped?.length);
+      if (data.newCapabilities?.length) {
+        // Direct and transitive call sites can describe the same capability.
+        const count = new Set(data.newCapabilities.map(item => item.name)).size;
+        const label = count === 1 ? "1 new package capability" : count + " new package capabilities";
+        result.classList.add("gained");
+        result.textContent = partial ? label + " · Partial scan" : label;
+      } else if (partial) {
+        result.textContent = "Partial scan";
+      } else {
+        result.classList.add("unchanged");
+        result.textContent = "No new package capabilities";
+      }
+      return results.querySelector("details") ? "" : "No package capabilities reported for this module.";
+    }, name, (message, failed) => {
+      result.classList.remove("gained", "unchanged");
+      result.textContent = failed ? message : "";
+    });
+  section.append(summary, scan.section);
+  return {section, load: scan.load, cancel: scan.cancel};
 }
 
 function renderModuleCapabilities(module, data, files, results, compared) {
@@ -276,9 +301,6 @@ function renderModuleCapabilities(module, data, files, results, compared) {
     coverage.append(list);
     results.append(coverage);
   }
-  if (data.unavailable) return data.unavailable;
-  if (data.comparisonPending) return "Comparing with base…";
-  return gains.length || data.skipped?.length || data.comparisonSkipped?.length ? "" : "Capslock found no new package capabilities.";
 }
 
 export function fileCapabilities(f) {

@@ -514,9 +514,16 @@ function createHarness(fetchImpl, readFlags = () => [], initialURL = "/example.o
       innerHeight: 800,
       scrollTo() {},
       matchMedia: () => ({matches: false}),
-      addEventListener(type, fn) {
+      addEventListener(type, fn, opts) {
+        if (opts?.signal?.aborted) return;
         if (!windowListeners.has(type)) windowListeners.set(type, []);
         windowListeners.get(type).push(fn);
+        opts?.signal?.addEventListener("abort", () => {
+          const list = windowListeners.get(type);
+          if (!list) return;
+          const idx = list.indexOf(fn);
+          if (idx >= 0) list.splice(idx, 1);
+        }, {once: true});
       },
       dispatchEvent: dispatch
     },
@@ -2080,6 +2087,7 @@ test("inline capabilities decorate working calls when a scan finishes without re
   await flush();
   const section = view.querySelector("#file-capabilities");
   assert.equal(section.hidden, false);
+  assert.equal(section.querySelector("header").textContent, "Call sites for new package capabilities in this file");
   assert.match(section.textContent, /Comparing with base/);
   assert.equal(view.querySelector(".cap-label"), null);
   compare(jsonResponse({gained: ["READ_SYSTEM_STATE"]}));
@@ -2111,6 +2119,7 @@ test("inline capabilities decorate working calls when a scan finishes without re
   editor.value = "";
   view.querySelectorAll("button").find(b => b.textContent === "Full file").click();
   await flush();
+  assert.equal(view.querySelector("#file-capabilities header").textContent, "Capability call sites in this file");
   assert.equal(view.querySelector(".cap-label").textContent, "Files +1");
   assert.deepEqual(view.querySelectorAll(".cap-call").map(b => b.textContent), ["read", "env", "read"]);
   const entry = view.querySelector("#file-capabilities details");
@@ -2649,6 +2658,9 @@ test("comparing a module preserves its open working-tree group", async () => {
   doc.getElementById("module-example.org/dep").querySelector("summary").click();
   await flush();
   const section = doc.getElementById("view").querySelector(".module-capabilities");
+  assert.equal(section.tagName, "DETAILS");
+  assert.equal(section.open, true);
+  assert.equal(section.querySelector("summary h2").textContent, "Capslock findings");
   const all = section.querySelector(".module-all details");
   all.open = true;
   all.dispatchEvent({type: "toggle"});
@@ -2661,6 +2673,8 @@ test("comparing a module preserves its open working-tree group", async () => {
   await flush();
   assert.deepEqual(phases, ["working", "comparison"]);
   assert.doesNotMatch(section.textContent, /Comparing with base/);
+  assert.equal(section.querySelector(".cap-result.gained").textContent, "1 new package capability · Partial scan");
+  assert.equal(section.querySelector(".unchanged"), null);
   assert.equal(doc.activeElement, link);
   assert.equal(section.querySelector(".module-all details"), all);
   assert.ok(all.open && !all.parentNode.hidden);
@@ -2680,7 +2694,7 @@ test("a module with no gains keeps its working evidence visible", async () => {
   const {doc} = createHarness(async url => {
     if (url === "api/review") return jsonResponse(baseReview);
     if (isNotesRead(url)) return jsonResponse({count: 0, notes: []});
-    if (url.endsWith("&phase=working")) return jsonResponse({capabilities: [{name: "FILES", type: "direct", count: 0}], comparisonPending: true,
+    if (url.endsWith("&phase=working")) return jsonResponse({platform: "linux/arm64", capabilities: [{name: "FILES", type: "direct", count: 0}], comparisonPending: true,
       locationWarnings: [{package: baseReview.files[0].module, reason: "Source positions are ambiguous."}]});
     if (url.endsWith("&phase=comparison")) return new Promise(resolve => { compare = resolve; });
     throw new Error("unexpected fetch: " + url);
@@ -2689,16 +2703,82 @@ test("a module with no gains keeps its working evidence visible", async () => {
   doc.getElementById("module-example.org/dep").querySelector("summary").click();
   await flush();
   const section = doc.getElementById("view").querySelector(".module-capabilities");
+  const summary = section.querySelector("summary");
+  assert.equal(summary.querySelector(".scan-scope"), null);
+  assert.equal(summary.querySelector(".cap-result").textContent, "");
   const group = section.querySelector(".module-all details");
   group.open = true;
   assert.equal(section.querySelector(".switch"), null);
+  section.open = false;
   compare(jsonResponse({newCapabilities: []}));
   await flush();
+  assert.equal(section.open, false);
   assert.equal(section.querySelector(".switch"), null);
   assert.ok(group.isConnected && group.open && !group.parentNode.hidden);
-  assert.match(section.textContent, /found no new package capabilities/);
+  assert.equal(summary.querySelector(".unchanged").textContent, "No new package capabilities");
   assert.equal(section.querySelectorAll("details.coverage").length, 1);
   assert.match(section.querySelector("details.coverage").textContent, /Call sites unavailable.*ambiguous/);
+});
+
+test("the Capslock header counts distinct gains across packages and direct and transitive calls", async () => {
+  const module = baseReview.files[0].module;
+  const gains = [
+    {name: "FILES", type: "direct", count: 2, packages: [module]},
+    {name: "FILES", type: "transitive", count: 3, packages: [module + "/codec"]},
+    {name: "NETWORK", type: "direct", count: 4, packages: [module, module + "/codec"]}
+  ];
+  const {doc} = createHarness(async url => {
+    if (url === "api/review") return jsonResponse(baseReview);
+    if (isNotesRead(url)) return jsonResponse({count: 0, notes: []});
+    if (url.endsWith("&phase=working")) return jsonResponse({platform: "darwin/arm64", capabilities: gains, comparisonPending: true});
+    if (url.endsWith("&phase=comparison")) return jsonResponse({newCapabilities: gains});
+    throw new Error("unexpected fetch: " + url);
+  });
+  await flush();
+  doc.getElementById("module-" + module).querySelector("summary").click();
+  await flush();
+  const section = doc.querySelector(".module-capabilities");
+  assert.equal(section.querySelector(".gained").textContent, "2 new package capabilities");
+  assert.equal(section.querySelector(".scan-scope"), null);
+  assert.equal(section.querySelectorAll(".module-gains details").length, 3);
+});
+
+test("module Capslock header handles unavailable scans and comparison skips without gains", async () => {
+  const module = baseReview.files[0].module;
+  {
+    const {doc} = createHarness(async url => {
+      if (url === "api/review") return jsonResponse(baseReview);
+      if (isNotesRead(url)) return jsonResponse({count: 0, notes: []});
+      if (url.startsWith("api/capabilities?module=")) {
+        return jsonResponse({capabilities: [], unavailable: "This module has no Go packages in the working vendor tree."});
+      }
+      throw new Error("unexpected fetch: " + url);
+    }, undefined, "/example.org/app/modules/" + module);
+    await flush();
+    const section = doc.querySelector(".module-capabilities");
+    assert.equal(section.querySelector(".cap-result").textContent, "Unavailable");
+    assert.equal(section.querySelector(".gained"), null);
+    assert.equal(section.querySelector(".unchanged"), null);
+    assert.match(section.textContent, /no Go packages in the working vendor tree/);
+  }
+  {
+    const {doc} = createHarness(async url => {
+      if (url === "api/review") return jsonResponse(baseReview);
+      if (isNotesRead(url)) return jsonResponse({count: 0, notes: []});
+      if (url.endsWith("&phase=working")) return jsonResponse({capabilities: [], comparisonPending: true});
+      if (url.endsWith("&phase=comparison")) {
+        return jsonResponse({newCapabilities: [], comparisonSkipped: [{package: module, reason: "base build failed"}]});
+      }
+      throw new Error("unexpected fetch: " + url);
+    }, undefined, "/example.org/app/modules/" + module);
+    await flush();
+    const section = doc.querySelector(".module-capabilities");
+    assert.equal(section.querySelector(".cap-result").textContent, "Partial scan");
+    assert.equal(section.querySelector(".gained"), null);
+    assert.equal(section.querySelector(".unchanged"), null);
+    assert.doesNotMatch(section.textContent, /No package capabilities reported/);
+    assert.match(section.querySelector("details.coverage").textContent, /Base comparison unavailable.*base build failed/);
+  }
 });
 
 test("module capability links choose a file view for the selected tab and working line", async () => {
@@ -2774,6 +2854,7 @@ test("module groups load their own call sites on expansion and retry independent
   await flush();
   const view = doc.getElementById("view");
   const [gained, all, noSites] = view.querySelectorAll(".module-capabilities details");
+  assert.equal(view.querySelector(".cap-result").textContent, "1 new package capability");
   assert.match(gained.querySelector("summary").textContent, /1 call site$/);
   assert.match(all.querySelector("summary").textContent, /2 call sites$/);
   assert.deepEqual(requests, []);
@@ -2907,16 +2988,139 @@ test("the inline dependency and module details share the same import path", asyn
   assert.equal(why.getAttribute("aria-expanded"), "true");
   const evidence = () => view.querySelector(".import-evidence").textContent;
   const inline = evidence();
-  assert.match(inline, /Indirect requirement · go.mod:12 · From a Go tool/);
+  assert.equal(view.querySelector(".requirement-source").textContent, "Indirect requirement · go.mod:12");
   assert.deepEqual(view.querySelectorAll(".import-chain li").map(li => li.textContent), ["example.org/tools/check", name + "/pkg"]);
   why.click();
   assert.equal(why.getAttribute("aria-expanded"), "false");
   assert.equal(view.querySelector(".import-evidence"), null);
   view.querySelector(".module-path").click();
   await flush();
-  assert.equal(view.querySelector(".module-why summary").textContent, "Why this module?");
+  const trigger = view.querySelector(".review-heading .module-why");
+  assert.equal(trigger.textContent, "Why this module?");
+  assert.equal(view.querySelector(".import-evidence"), null);
+  trigger.click();
+  await flush();
+  assert.equal(trigger.popoverTargetElement, view.querySelector(".import-popover"));
+  assert.ok(trigger.popoverTargetElement.open);
   assert.equal(evidence(), inline);
+  trigger.popoverTargetElement.querySelector(".close-imports").click();
+  assert.equal(trigger.popoverTargetElement.open, false);
   assert.equal(requests, 1);
+});
+
+test("the module header loads the import path on demand and supports retry", async () => {
+  const name = baseReview.files[0].module;
+  const moduleDependencies = {[name]: {kind: "Unlisted"}};
+  const moduleComparisons = {[name]: "https://deps.dev/go/example.org%2Fdep"};
+  let requests = 0;
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, moduleDependencies, moduleComparisons, capabilities: false});
+    if (isNotesRead(url)) return jsonResponse({count: 0, notes: []});
+    if (url === "api/module-why?module=" + encodeURIComponent(name)) {
+      assert.equal(opts.method, "POST");
+      if (++requests === 1) return jsonResponse({error: "temporarily unavailable"}, 503);
+      return jsonResponse({platform: "linux/amd64", packages: [name]});
+    }
+    throw new Error("unexpected fetch: " + url);
+  }, undefined, "/example.org/app/modules/" + name);
+  await flush();
+  const header = doc.getElementById("view").querySelector(".review-heading");
+  assert.deepEqual(header.querySelectorAll(".action").map(el => el.textContent),
+    ["Review module changes", "Compare on Open Source Insights ↗", "Why this module?"]);
+  const trigger = header.querySelector(".module-why");
+  const panel = trigger.popoverTargetElement;
+  const close = panel.querySelector(".close-imports");
+  assert.equal(panel.popover, "auto");
+  assert.equal(requests, 0);
+  trigger.click();
+  await flush();
+  assert.match(panel.textContent, /temporarily unavailable/);
+  // Shortcuts do not fire while focus is inside the popover dialog.
+  close.focus();
+  assert.equal(press(close, "?"), false);
+  assert.equal(doc.getElementById("keyboard-shortcuts").open, false);
+  assert.equal(press(close, "/"), false);
+  assert.equal(doc.activeElement, close);
+  assert.equal(press(close, "t"), false);
+  assert.equal(doc.activeElement, close);
+  // Retrying preserves focus inside the popover instead of dropping it when Retry is removed.
+  const retry = panel.querySelector(".quiet");
+  retry.focus();
+  retry.click();
+  assert.equal(doc.activeElement, close);
+  await flush();
+  assert.equal(panel.querySelector(".import-chain li").textContent, name);
+  // Selecting text or moving between the trigger and the popover keeps it open.
+  panel.dispatchEvent({type: "focusout", relatedTarget: null});
+  assert.equal(panel.open, true);
+  panel.dispatchEvent({type: "focusout", relatedTarget: trigger});
+  assert.equal(panel.open, true);
+  trigger.dispatchEvent({type: "focusout", relatedTarget: close});
+  assert.equal(panel.open, true);
+  panel.dispatchEvent({type: "focusout", relatedTarget: header.querySelector("#module-review")});
+  assert.equal(panel.open, false);
+  // Shift+Tab twice leaves via the trigger and should dismiss the popover too.
+  trigger.click();
+  panel.dispatchEvent({type: "focusout", relatedTarget: trigger});
+  trigger.dispatchEvent({type: "focusout", relatedTarget: header.querySelector("a.action")});
+  assert.equal(panel.open, false);
+  assert.equal(panel.querySelectorAll(".import-chain").length, 1);
+  assert.equal(requests, 2);
+});
+
+test("the import popover tracks viewport changes with and without CSS anchors while open", async () => {
+  const name = baseReview.files[0].module;
+  const moduleDependencies = {[name]: {kind: "Indirect"}};
+  const {doc, sandbox} = createHarness(async url => {
+    if (url === "api/review") return jsonResponse({...baseReview, moduleDependencies, capabilities: false});
+    if (isNotesRead(url)) return jsonResponse({count: 0, notes: []});
+    if (url.startsWith("api/module-why?")) return jsonResponse({packages: [name]});
+    throw new Error("unexpected fetch: " + url);
+  }, undefined, "/example.org/app/modules/" + name);
+  await flush();
+  const trigger = doc.querySelector(".module-why");
+  const panel = trigger.popoverTargetElement;
+  let rect = {top: 328, bottom: 356};
+  trigger.getBoundingClientRect = () => rect;
+  trigger.click();
+  assert.equal(panel.classList.contains("above"), false);
+  // Rotating to landscape leaves too little room below the button.
+  sandbox.window.innerHeight = 384;
+  rect = {top: 277, bottom: 305};
+  sandbox.window.dispatchEvent("resize", {type: "resize"});
+  assert.equal(panel.classList.contains("above"), true);
+  trigger.click();
+  sandbox.window.innerHeight = 800;
+  sandbox.window.dispatchEvent("resize", {type: "resize"});
+  assert.equal(panel.classList.contains("above"), true);
+  // Fallback positioning without CSS anchor support clamps maxHeight, flips above, and tracks resize until closed.
+  sandbox.CSS.supports = () => false;
+  rect = {top: 100, bottom: 130, left: 900, right: 1050, width: 150, height: 30};
+  trigger.click();
+  await flush();
+  assert.equal(panel.classList.contains("above"), false);
+  assert.equal(panel.style.getPropertyValue("--right"), "150px");
+  assert.equal(panel.style.top, "130px");
+  assert.equal(panel.style.bottom, "auto");
+  assert.equal(panel.style.maxHeight, "646px");
+  rect = {top: 760, bottom: 790, left: 900, right: 1080, width: 180, height: 30};
+  sandbox.window.dispatchEvent("resize", {type: "resize"});
+  assert.equal(panel.classList.contains("above"), true);
+  assert.equal(panel.style.getPropertyValue("--right"), "120px");
+  assert.equal(panel.style.top, "auto");
+  assert.equal(panel.style.bottom, "40px");
+  assert.equal(panel.style.maxHeight, "736px");
+  // Small viewport clamps maxHeight to at least 80px.
+  sandbox.window.innerHeight = 100;
+  rect = {top: 40, bottom: 70, left: 900, right: 1080, width: 180, height: 30};
+  sandbox.window.dispatchEvent("resize", {type: "resize"});
+  assert.equal(panel.style.maxHeight, "80px");
+  trigger.click();
+  assert.equal(panel.open, false);
+  // Closing stops resize updates.
+  rect = {top: 20, bottom: 50, left: 900, right: 950, width: 50, height: 30};
+  sandbox.window.dispatchEvent("resize", {type: "resize"});
+  assert.equal(panel.style.getPropertyValue("--right"), "120px");
 });
 
 test("a review can use a completed capability scan without rebuilding a preview", async () => {
@@ -4979,6 +5183,7 @@ test("module page reattaches to an all-modules run, filters project vulnerabilit
   const view = doc.getElementById("view");
   assert.equal(view.querySelector("h1").textContent, dep);
   assert.equal(view.querySelector(".review-heading a").href, url);
+  assert.equal(view.querySelector(".module-why"), null, "no import path action without dependency metadata");
   assert.match(doc.getElementById("job-message").textContent, /All changes.*5 of 14.*Batch 2 · This module 2 of 4/);
   assert.equal(doc.getElementById("module-review").textContent, "View review status");
   const known = doc.getElementById("known-vulnerabilities");
@@ -6717,10 +6922,11 @@ test("sidebar, scanners, and Agents display revision range commits with full has
   // Findings govulncheck header names the target ref rather than Working tree.
   assert.match(pr.doc.getElementById("view").textContent, /govulncheck · feature\/oauth/);
 
-  // Opening a file shows Capslock scoped to the range.
+  // The range stays in the sidebar without repeating in the file header.
   pr.doc.getElementById("file-0").click();
   await flush();
-  assert.match(pr.doc.getElementById("view").textContent, /Capslock · main\.\.\.feature\/oauth/);
+  assert.equal(comp.querySelector(".comparison-refs").textContent, "main...feature/oauth");
+  assert.equal(pr.doc.querySelector("#file-capabilities .scan-scope"), null);
 
   // Agents view renders the persisted run comparison commits with full hashes on hover.
   pr.doc.getElementById("agents-tab").click();
@@ -7729,6 +7935,7 @@ test("Capslock retry on a file clears a cached failure on its Module page", asyn
   await flush();
   assert.equal(capCalls, 1);
   assert.match(doc.getElementById("view").textContent, /capslock failed/);
+  assert.equal(doc.querySelector(".cap-result").textContent, "Scan failed");
 
   // Open the file, see the cached failure, and retry successfully there.
   doc.getElementById("file-0").click();
@@ -7743,6 +7950,8 @@ test("Capslock retry on a file clears a cached failure on its Module page", asyn
   await flush();
   assert.equal(capCalls, 3);
   assert.doesNotMatch(doc.getElementById("view").textContent, /capslock failed/);
+  assert.equal(doc.querySelector(".cap-result").textContent, "No new package capabilities");
+  assert.match(doc.querySelector(".module-capabilities .package-scan p").textContent, /No package capabilities reported/);
 });
 
 test("409 comparison mismatch on POST /api/ai-review syncs cleanly without throwing or polling while review is null", async () => {
