@@ -77,3 +77,9 @@ installed CLI after confirmation in the web UI (verify terms of service of your 
 > [!WARNING]
 > Vendorseal is early alpha software, and most of the code here is AI generated.
 > It has been verified to work correctly, but it is not human handcrafted.
+
+## Credits
+
+Renee French’s [Go gopher](https://go.dev/blog/gopher) inspired the vendorseal
+mascot. The original gopher artwork is licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
