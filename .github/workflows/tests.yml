@@ -17,29 +17,35 @@ concurrency:
 
 jobs:
   test:
-    name: Go (${{ matrix.os }})
+    name: Go ${{ matrix.go }} (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
+        go: [1.26.x, 1.27.x]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out code
         uses: actions/checkout@v7
 
-      - name: Set up Go
+      - name: Set up Go ${{ matrix.go }}
         uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: ${{ matrix.go }}
 
       - name: Test
         # bash on every OS: Windows' default PowerShell splits
         # -coverprofile=profile.cov at the dot and passes ".cov" as a package.
         shell: bash
+        env:
+          # Prevent automatic toolchain upgrades from masking compatibility failures.
+          GOTOOLCHAIN: local
         run: go test -race -covermode atomic -coverprofile=profile.cov ./...
 
       - name: Code coverage
-        if: ${{ matrix.os == 'ubuntu-latest' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: >-
+          matrix.os == 'ubuntu-latest' && matrix.go == '1.27.x' &&
+          (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         continue-on-error: true
         uses: shogo82148/actions-goveralls@v1
         with:

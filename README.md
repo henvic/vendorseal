@@ -34,8 +34,6 @@ https://github.com/user-attachments/assets/7cc70eb4-6528-4dd2-b0a0-2bc60f2b4145
 
 ## Installation
 
-Requires Go 1.27 or later:
-
 ```sh
 go install github.com/henvic/vendorseal@latest
 ```
