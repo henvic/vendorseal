@@ -17,6 +17,8 @@ func TestLookupProcessEnv(t *testing.T) {
 		"DEVELOPER_DIR":                    "/opt/dev",
 		"DYLD_FALLBACK_LIBRARY_PATH":       "/opt/lib",
 		"GOVULNDB":                         "file:///vulndb",
+		"VENDORSEAL_LOCAL_URL":             "http://localhost:1234/v1",
+		"VENDORSEAL_LOCAL_API_KEY":         "local-key",
 		"OPENAI_API_KEY":                   "sk-openai",
 		"CODEX_API_KEY":                    "sk-codex",
 		"CODEX_HOME":                       "/home/user/.codex-alt",
@@ -51,6 +53,8 @@ func TestLookupProcessEnv(t *testing.T) {
 
 	wantAI := ai.Env{
 		Path:                     "/custom/bin:/usr/bin",
+		LocalURL:                 "http://localhost:1234/v1",
+		LocalAPIKey:              "local-key",
 		OpenAIAPIKey:             "sk-openai",
 		CodexAPIKey:              "sk-codex",
 		CodexHome:                "/home/user/.codex-alt",

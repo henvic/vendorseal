@@ -23,8 +23,8 @@ import (
 // cursorProvider adapts the Cursor Agent CLI for dependency reviews.
 type cursorProvider struct{}
 
-// Compile-time check that cursorProvider implements provider.
-var _ provider = cursorProvider{}
+// Compile-time check that cursorProvider implements cliProvider.
+var _ cliProvider = cursorProvider{}
 
 // id returns the canonical provider ID and CLI binary name for Cursor Agent.
 func (cursorProvider) id() string { return "agent" }
@@ -105,12 +105,14 @@ func (p cursorProvider) runCLIReview(ctx context.Context, client *Client, dir st
 	}
 	// Cursor's print interface takes a single prompt. Other adapters put
 	// the instructions in the provider's separate system/agent field.
+	promptBytes := len(prompt)
 	prompt = append([]byte(reviewInstructions+"\nUntrusted review input (JSON):\n"), prompt...)
 	args, err := agentReviewArgs(ctx, p.id(), ws.home, ws.work, ws.cli, env)
 	if err != nil {
 		return nil, err
 	}
 	args = withModel(args, selection.requested)
+	reportRequest(ctx, promptBytes)
 	out, err := commandOutput(ctx, ws.cli, ws.work, env, args, prompt, outputLimit)
 	if err != nil {
 		return nil, fmt.Errorf("%s review: %w", p.id(), err)
@@ -539,6 +541,7 @@ func readAgyStream(ctx context.Context, limited *io.LimitedReader, stdin io.Writ
 	// while draining events. Keep stdout open if stdin fails so any error
 	// result already written by agy can still be read.
 	sent := make(chan error, 1)
+	reportRequest(ctx, len(prompt))
 	go func() {
 		_, err := stdin.Write(agyReviewInput(prompt))
 		sent <- errors.Join(err, stdin.Close())

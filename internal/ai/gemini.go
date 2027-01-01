@@ -23,9 +23,9 @@ import (
 // agyProvider adapts the Google Antigravity CLI and direct Gemini API-key reviews.
 type agyProvider struct{}
 
-// Compile-time checks that agyProvider implements provider and directReviewer.
+// Compile-time checks that agyProvider implements cliProvider and directReviewer.
 var (
-	_ provider       = agyProvider{}
+	_ cliProvider    = agyProvider{}
 	_ directReviewer = agyProvider{}
 )
 
@@ -309,6 +309,7 @@ func runDirectGemini(ctx context.Context, key string, selection *modelSelection,
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", key)
+	reportRequest(ctx, len(prompt))
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

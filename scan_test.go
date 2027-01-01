@@ -4,12 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/henvic/vendorseal/internal/ai"
@@ -50,6 +54,216 @@ func TestScanCommentParagraphs(t *testing.T) {
 	}
 	if !strings.HasSuffix(out.String(), "A negative capacity now panics.\n\n  Validate the setting.⟦U+202E⟧\n") {
 		t.Errorf("unexpected comment formatting: %q", out.String())
+	}
+}
+
+func TestScanLocal(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "" {
+			t.Errorf("unexpected local request %s %s, headers %v", r.Method, r.URL, r.Header)
+		}
+		io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"findings\":[{\"file\":\"example.org/dep/a.go\",\"side\":\"new\",\"start\":1,\"end\":1,\"comment\":\"Fixture.\",\"redFlag\":false}]}"}}]}`)
+	}))
+	defer server.Close()
+	dir := testrepo.New(t)
+	testrepo.EnsureModule(t, dir)
+	testrepo.Write(t, dir, "vendor/modules.txt", "# example.org/dep v1.0.0\nexample.org/dep\n")
+	base := testrepo.Tree(t, dir)
+	testrepo.Write(t, dir, "vendor/example.org/dep/a.go", "package dep\n")
+	testrepo.Write(t, dir, "vendor/example.org/dep/b.go", "package dep\n")
+	env := processEnv{review: testReviewEnv(), ai: ai.Env{LocalURL: server.URL, OpenAIAPIKey: "cloud-key"}}
+	args := []string{"scan", "--base", base, "--provider", "local", "--model", "llama3.2:latest", "--format", "json"}
+	for _, provider := range []string{"local", "ollama", "lmstudio"} {
+		var plan bytes.Buffer
+		dry := []string{"scan", "--base", base, "--provider", provider, "--model", "llama3.2:latest", "--format", "json", "--dry-run", dir}
+		if err := runWithEnv(dry, env, &plan, io.Discard); err != nil || calls.Load() != 0 {
+			t.Fatalf("%s dry run: %v, %d calls", provider, err, calls.Load())
+		}
+		var report scanReport
+		if err := json.Unmarshal(plan.Bytes(), &report); err != nil || report.Provider != provider || !report.DryRun || report.Eligible != 2 {
+			t.Fatalf("%s dry run report: %+v, %v", provider, report, err)
+		}
+	}
+	var out bytes.Buffer
+	if err := runWithEnv(append(args, dir), env, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var report scanReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 1 || report.Provider != "local" || report.Model != "llama3.2:latest" || report.Reviewed != 2 ||
+		len(report.Findings) != 1 || report.Findings[0].Model != report.Model || report.Findings[0].Path != "vendor/example.org/dep/a.go" {
+		t.Errorf("local scan: %+v, %d calls", report, calls.Load())
+	}
+}
+
+func TestScanLocalExcerpts(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	var mode atomic.Int32 // 0=normal, 1=fail-first, 2=retry-on-large
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := calls.Add(1)
+		if mode.Load() == 1 {
+			http.Error(w, `{"error":"server failure"}`, http.StatusInternalServerError)
+			return
+		}
+		var req struct {
+			Messages []struct{ Content string }
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Messages) != 2 {
+			t.Errorf("invalid excerpt request: %v", err)
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		if mode.Load() == 2 && len(req.Messages[1].Content) > 2500 {
+			http.Error(w, `{"error":{"code":"context_length_exceeded"}}`, http.StatusBadRequest)
+			return
+		}
+		var prompt struct {
+			Lines [][2]string
+		}
+		if err := json.Unmarshal([]byte(req.Messages[1].Content), &prompt); err != nil {
+			t.Errorf("invalid excerpt prompt: %v", err)
+			http.Error(w, "invalid prompt", http.StatusBadRequest)
+			return
+		}
+		type item struct {
+			Anchor  string `json:"anchor"`
+			Comment string `json:"comment"`
+			RedFlag bool   `json:"redFlag"`
+		}
+		var findings []item
+		for _, line := range prompt.Lines {
+			if line[0] != "" && len(findings) < 16 {
+				findings = append(findings, item{Anchor: line[0], Comment: "Red flag.", RedFlag: true})
+			}
+		}
+		content, _ := json.Marshal(struct {
+			Findings []item `json:"findings"`
+		}{Findings: findings})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"model": fmt.Sprintf("model-%d", n),
+			"choices": []map[string]any{{
+				"finish_reason": "stop",
+				"message":       map[string]any{"role": "assistant", "content": string(content)},
+			}},
+		})
+	}))
+	defer server.Close()
+
+	dir := testrepo.New(t)
+	testrepo.EnsureModule(t, dir)
+	testrepo.Write(t, dir, "vendor/modules.txt", "# example.org/dep v1.0.0\nexample.org/dep\n")
+	base := testrepo.Tree(t, dir)
+	var src strings.Builder
+	src.WriteString("package dep\n")
+	for i := 2; i <= 1045; i++ {
+		src.WriteString("// x\n")
+	}
+	testrepo.Write(t, dir, "vendor/example.org/dep/big.go", src.String())
+	env := processEnv{review: testReviewEnv(), ai: ai.Env{LocalURL: server.URL}}
+
+	// Dry runs report all 5 planned excerpt requests across JSON, text, and Markdown.
+	for _, provider := range []string{"ollama", "local"} {
+		var dryJSON, dryText, dryMD bytes.Buffer
+		for _, tc := range []struct {
+			format string
+			buf    *bytes.Buffer
+		}{{"json", &dryJSON}, {"text", &dryText}, {"markdown", &dryMD}} {
+			args := []string{"scan", "--base", base, "--provider", provider, "--model", "test", "--format", tc.format, "--dry-run", dir}
+			if err := runWithEnv(args, env, tc.buf, io.Discard); err != nil {
+				t.Fatalf("%s dry-run %s: %v", provider, tc.format, err)
+			}
+		}
+		var plan scanReport
+		if err := json.Unmarshal(dryJSON.Bytes(), &plan); err != nil || plan.Batches != 5 {
+			t.Fatalf("%s dry-run JSON: %+v, %v", provider, plan, err)
+		}
+		if !strings.Contains(dryText.String(), "Planned requests: 5\n") {
+			t.Errorf("%s dry-run text missing 5 planned requests: %q", provider, dryText.String())
+		}
+		if !strings.Contains(dryMD.String(), "5 planned requests") {
+			t.Errorf("%s dry-run markdown missing 5 planned requests: %q", provider, dryMD.String())
+		}
+	}
+	if calls.Load() != 0 {
+		t.Fatalf("dry run made %d calls", calls.Load())
+	}
+
+	// Live scan retains all 80 red flags across 5 excerpts and keeps each excerpt's model ID.
+	var out bytes.Buffer
+	err := runWithEnv([]string{"scan", "--base", base, "--provider", "local", "--model", "test", "--format", "json", dir}, env, &out, io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report scanReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err)
+	}
+	if calls.Load() != 5 || report.Batches != 5 || len(report.Findings) != 80 || report.RedFlags != 80 {
+		t.Fatalf("excerpt scan: calls=%d batches=%d findings=%d redFlags=%d", calls.Load(), report.Batches, len(report.Findings), report.RedFlags)
+	}
+	for i := range 5 {
+		want := fmt.Sprintf("model-%d", i+1)
+		if got := report.Findings[i*16].Model; got != want {
+			t.Errorf("excerpt %d finding model = %q, want %q", i+1, got, want)
+		}
+	}
+
+	// Failed first request reports 1 actual request rather than 5 planned requests.
+	calls.Store(0)
+	mode.Store(1)
+	out.Reset()
+	if err := runWithEnv([]string{"scan", "--base", base, "--provider", "local", "--model", "test", "--format", "json", dir}, env, &out, io.Discard); err == nil {
+		t.Fatal("expected failure on HTTP 500")
+	}
+	var failed scanReport
+	if err := json.Unmarshal(out.Bytes(), &failed); err != nil || failed.Batches != 1 || calls.Load() != 1 {
+		t.Errorf("failed live scan: calls=%d batches=%d err=%v", calls.Load(), failed.Batches, err)
+	}
+
+	// Context-overflow retries report the actual executed request count.
+	calls.Store(0)
+	mode.Store(2)
+	out.Reset()
+	if err := runWithEnv([]string{"scan", "--base", base, "--provider", "local", "--model", "test", "--format", "json", dir}, env, &out, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	var retried scanReport
+	if err := json.Unmarshal(out.Bytes(), &retried); err != nil || retried.Batches != int(calls.Load()) || retried.Batches <= 5 {
+		t.Errorf("retried live scan: calls=%d batches=%d err=%v", calls.Load(), retried.Batches, err)
+	}
+
+	// Preflight failures (missing credentials or invalid local URL) must report 0 requests and 0 input bytes.
+	for _, tc := range []struct {
+		name string
+		env  processEnv
+		args []string
+	}{
+		{
+			name: "missing codex credentials",
+			env:  processEnv{review: testReviewEnv()},
+			args: []string{"scan", "--base", base, "--provider", "codex", "--model", "gpt-5.4", "--format", "json", dir},
+		},
+		{
+			name: "invalid local URL",
+			env:  processEnv{review: testReviewEnv(), ai: ai.Env{LocalURL: "https://example.org"}},
+			args: []string{"scan", "--base", base, "--provider", "local", "--model", "test", "--format", "json", dir},
+		},
+	} {
+		out.Reset()
+		if err := runWithEnv(tc.args, tc.env, &out, io.Discard); err == nil {
+			t.Errorf("%s: expected preflight failure", tc.name)
+			continue
+		}
+		var preflight scanReport
+		if err := json.Unmarshal(out.Bytes(), &preflight); err != nil || preflight.Batches != 0 || preflight.InputBytes != 0 {
+			t.Errorf("%s: batches=%d inputBytes=%d err=%v", tc.name, preflight.Batches, preflight.InputBytes, err)
+		}
 	}
 }
 

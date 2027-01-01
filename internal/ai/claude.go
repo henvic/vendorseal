@@ -17,9 +17,9 @@ import (
 // claudeProvider adapts Claude Code CLI and direct Anthropic API-key reviews.
 type claudeProvider struct{}
 
-// Compile-time checks that claudeProvider implements provider and directReviewer.
+// Compile-time checks that claudeProvider implements cliProvider and directReviewer.
 var (
-	_ provider       = claudeProvider{}
+	_ cliProvider    = claudeProvider{}
 	_ directReviewer = claudeProvider{}
 )
 
@@ -187,6 +187,7 @@ func runClaude(ctx context.Context, cli providerCLI, work string, selection *mod
 	args := append(mode, "--print", "--tools", "", "--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
 		"--setting-sources", "", "--disable-slash-commands", "--no-session-persistence",
 		"--permission-mode", "dontAsk", "--output-format", format, "--system-prompt", reviewInstructions)
+	reportRequest(ctx, len(prompt))
 	out, err := commandOutput(ctx, cli, work, env, withModel(args, selection.requested), prompt, outputLimit)
 	if err != nil || !selection.trackUsage {
 		return out, err

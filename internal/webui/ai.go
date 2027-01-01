@@ -339,7 +339,7 @@ func (a *webAPI) runAIScope(ctx context.Context, req webAIRequest, ids []int, ru
 		reports, _ = a.cachedCapabilities()
 	}
 	reviewModule := func(moduleCtx context.Context, files []int) error {
-		return a.walkAIBatches(moduleCtx, files, reports.Packages, func(batch ai.Batch) error {
+		return a.walkAIBatches(moduleCtx, req.Provider, files, reports.Packages, func(batch ai.Batch) error {
 			progress.Batches++
 			progress.Module = a.index.Files[batch.File(0).ID].Module
 			progress.Model = req.Model
@@ -387,10 +387,10 @@ func (a *webAPI) runAIScope(ctx context.Context, req webAIRequest, ids []int, ru
 
 // walkAIBatches loads diffs and optional capability hints for ids, groups them
 // into AI prompt batches passed to visit, and reports unreviewable files to skip.
-func (a *webAPI) walkAIBatches(ctx context.Context, ids []int, reports analysis.CapabilityReports, visit func(ai.Batch) error, skip func(webAISkip)) error {
+func (a *webAPI) walkAIBatches(ctx context.Context, provider string, ids []int, reports analysis.CapabilityReports, visit func(ai.Batch) error, skip func(webAISkip)) error {
 	// A project scan can touch thousands of files. Keep only the current
 	// batch's input; browsing has its own cache and can continue concurrently.
-	var batch ai.Batch
+	batch := a.aiClient().NewBatch(provider)
 	for _, id := range ids {
 		if err := ctx.Err(); err != nil {
 			return err

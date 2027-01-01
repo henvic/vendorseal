@@ -864,7 +864,12 @@ func (a *webAPI) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ai-job/cancel", a.serveAIJob)
 	mux.HandleFunc("POST /api/ai-job/continue", a.serveContinueRun)
 	mux.HandleFunc("GET /api/ai-models", func(w http.ResponseWriter, r *http.Request) {
-		models, err := a.aiClient().Models(r.Context(), a.shared.review.RepoRoot(), r.URL.Query().Get("provider"))
+		provider, ok := a.aiProvider(ai.CanonicalProvider(r.URL.Query().Get("provider")))
+		if !ok {
+			webJSON(w, nil, webError{http.StatusBadRequest, errors.New("choose an available AI provider")})
+			return
+		}
+		models, err := a.aiClient().Models(r.Context(), a.shared.review.RepoRoot(), provider.ID)
 		webJSON(w, models, err)
 	})
 	mux.HandleFunc("GET /api/summary", a.serveSummary)

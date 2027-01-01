@@ -96,6 +96,7 @@ func runDirectAnthropic(ctx context.Context, key string, selection *modelSelecti
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-api-key", key)
 	req.Header.Set("anthropic-version", anthropicAPIVersion)
+	reportRequest(ctx, len(prompt))
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

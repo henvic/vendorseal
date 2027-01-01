@@ -22,6 +22,63 @@ import (
 	"github.com/henvic/vendorseal/internal/testrepo"
 )
 
+func TestWebLocalReview(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer local-key" {
+			t.Errorf("wrong authorization on %s", r.URL)
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			fmt.Fprint(w, `{"data":[{"id":"org/model:7b"},{"id":"org/model:7b"},{"id":"bad id"},{"id":"other:cloud"}]}`)
+		case "POST /v1/chat/completions":
+			fmt.Fprint(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"findings\":[{\"side\":\"new\",\"start\":1,\"end\":1,\"comment\":\"Fixture.\",\"redFlag\":false}]}"}}]}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	dir := testrepo.New(t)
+	testrepo.Write(t, dir, "vendor/modules.txt", "# example.org/dep v1.0.0\nexample.org/dep\n")
+	base := testrepo.Tree(t, dir)
+	testrepo.Write(t, dir, "vendor/example.org/dep/a.go", "package dep\n")
+	r, err := openFixture(t, dir, base, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	client := &ai.Client{LocalOnly: true, Env: ai.Env{LocalURL: server.URL + "/v1/", LocalAPIKey: "local-key", CodexAPIKey: "cloud-key"}}
+	a := openWebAPI(t.Context(), r, apiConfig{aiClient: client, configDir: t.TempDir(), cacheDir: t.TempDir(), skipGovulncheck: true, skipCapslock: true})
+	mux := http.NewServeMux()
+	a.routes(mux)
+	var index webIndex
+	webRequest(t, mux, "/api/review", nil, 200, &index)
+	if len(index.AIProviders) != 3 || index.AIProviders[0].ID != "local" || !index.AIProviders[0].RequiresModel ||
+		index.AIProviders[1].ID != "ollama" || !index.AIProviders[1].AutoDiscover || index.AIProviders[2].ID != "lmstudio" || !index.AIProviders[2].AutoDiscover {
+		t.Fatalf("local-only providers: %+v", index.AIProviders)
+	}
+	webRequest(t, mux, "/api/ai-models?provider=openai", nil, 400, nil)
+	var models []ai.Model
+	webRequest(t, mux, "/api/ai-models?provider=local", nil, 200, &models)
+	if !slices.Equal(models, []ai.Model{{ID: "org/model:7b", Name: "org/model:7b"}}) {
+		t.Fatalf("local models: %+v", models)
+	}
+	var view webView
+	webRequest(t, mux, "/api/file?id=0", nil, 200, &view)
+	id := 0
+	req := webAIRequest{File: &id, Provider: "codex", PatchID: view.PatchID}
+	webRequest(t, mux, "/api/ai-review", req, 400, nil)
+	req.Provider = "local"
+	webRequest(t, mux, "/api/ai-review", req, 400, nil)
+	req.Model = models[0].ID
+	var result webAIResult
+	webRequest(t, mux, "/api/ai-review", req, 200, &result)
+	if result.Added != 1 || len(result.Notes) != 1 || result.Notes[0].Tool != "local" || result.Notes[0].Model != req.Model {
+		t.Fatalf("local review result: %+v", result)
+	}
+}
+
 func TestWebAIReview(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -210,6 +267,40 @@ func runScopedAI(t *testing.T, a *webAPI, req webAIRequest) runRecord {
 		t.Fatalf("incomplete run: %+v", record)
 	}
 	return record
+}
+
+func TestWebLocalReviewResume(t *testing.T) {
+	t.Parallel()
+	const dep = "example.org/dep"
+	a := scopedAIWeb(t, nil, map[string]string{dep + "/a.go": "package dep\n", dep + "/b.go": "package dep\n"})
+	a.index.AIProviders = []ai.Provider{{ID: "ollama", Name: "Ollama", Auth: "Local server", RequiresModel: true}}
+	var paths []string
+	a.shared.aiBatchRun = func(_ context.Context, _ string, opts ai.Options, b ai.Batch) (map[int][]review.Note, string, error) {
+		if b.Len() != 1 {
+			return nil, "", fmt.Errorf("expected one file, got %d", b.Len())
+		}
+		f := b.File(0)
+		paths = append(paths, f.Change.Path)
+		if len(paths) == 2 {
+			return nil, "", fmt.Errorf("local server stopped")
+		}
+		n := review.Note{Path: f.Change.Path, Patch: f.PatchID, Start: 1, End: 1, Comment: "Fixture.", Tool: opts.Provider, Model: opts.Model}
+		return map[int][]review.Note{f.ID: {n}}, opts.Model, nil
+	}
+	record := runScopedAI(t, a, webAIRequest{Scope: "module", Module: dep, Provider: "ollama", Model: "test"})
+	if job := record.Job; job.State != "failed" || job.Reviewed != 1 || job.Added != 1 || !strings.Contains(job.Error, "local server stopped") {
+		t.Fatalf("failed run: %+v", job)
+	}
+	mux := http.NewServeMux()
+	a.routes(mux)
+	webRequest(t, mux, "/api/ai-job/continue", map[string]string{"id": record.Job.ID}, 200, nil)
+	a.tasks.wait()
+	var resumed runRecord
+	webRequest(t, mux, "/api/ai-runs?id="+record.Job.ID, nil, 200, &resumed)
+	if job := resumed.Job; job.State != "complete" || job.Reviewed != 2 || job.Added != 2 ||
+		!slices.Equal(paths, []string{"vendor/" + dep + "/a.go", "vendor/" + dep + "/b.go", "vendor/" + dep + "/b.go"}) {
+		t.Fatalf("resumed run: %+v, paths %v", job, paths)
+	}
 }
 
 func TestWebAIScopes(t *testing.T) {

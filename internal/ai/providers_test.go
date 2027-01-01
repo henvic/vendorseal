@@ -36,6 +36,9 @@ func TestAIProviderSignInDiscovery(t *testing.T) {
 		suffix = ".exe"
 	}
 	for _, p := range allProviders {
+		if _, ok := p.(cliProvider); !ok {
+			continue
+		}
 		// Discovery checks the executable path only. This file cannot log in
 		// or contact a provider on any platform.
 		if err := os.WriteFile(filepath.Join(bin, p.id()+suffix), nil, 0700); err != nil {
@@ -60,7 +63,9 @@ func TestAIProviderSignInDiscovery(t *testing.T) {
 		t.Fatalf("provider %s missing from picker", id)
 	}
 	for _, p := range allProviders {
-		check(p.id(), "CLI sign-in")
+		if _, ok := p.(cliProvider); ok {
+			check(p.id(), "CLI sign-in")
+		}
 	}
 	client.Env.CursorAPIKey = "fixture"
 	check("agent", "API key")

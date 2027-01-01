@@ -5304,6 +5304,499 @@ test("an unrecognized API catalog opens search and requires a choice without cle
   assert.equal(run.disabled, false);
 });
 
+const localProbes = [
+  {id:"ollama", name:"Ollama", auth:"Local server", requiresModel:true, autoDiscover:true},
+  {id:"lmstudio", name:"LM Studio", auth:"Local server", requiresModel:true, autoDiscover:true}
+];
+
+test("the picker lists every local model above Browse by provider and keeps identical IDs distinct", async () => {
+  const pending = new Map(), requests = [];
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:[
+      {id:"claude", name:"Claude Code", auth:"API key", requiresModel:true}, ...localProbes
+    ]});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=claude") return jsonResponse([{id:"sonnet", name:"Sonnet"}]);
+    if (url.startsWith("api/ai-models?provider=")) {
+      return new Promise(resolve => pending.set(url.split("=")[1], resolve));
+    }
+    if (url === "api/ai-review") {
+      requests.push(JSON.parse(opts.body));
+      return jsonResponse({error:"Review busy"}, 409);
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  assert.equal(pending.size, 0);
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  assert.equal(field.value, "sonnet");
+  field.click();
+  await flush();
+  assert.deepEqual([...pending.keys()].sort(), ["lmstudio", "ollama"]);
+  const options = () => menu.querySelectorAll(".model-option");
+  const models = ["qwen2.5-coder:7b", "qwen2.5-coder:14b"].map(id => ({id, name:id}));
+  pending.get("lmstudio")(jsonResponse(models));
+  await flush();
+  assert.deepEqual(options().map(row => row.dataset.provider), ["claude", "lmstudio", "lmstudio"]);
+  pending.get("ollama")(jsonResponse(models));
+  await flush();
+  const local = [
+    ["ollama", "qwen2.5-coder:7b"], ["ollama", "qwen2.5-coder:14b"],
+    ["lmstudio", "qwen2.5-coder:7b"], ["lmstudio", "qwen2.5-coder:14b"]
+  ];
+  const choices = () => options().map(row => [row.dataset.provider, row.value]);
+  assert.deepEqual(choices(), [["claude", "sonnet"], ...local]);
+  const buttons = menu.querySelectorAll("button");
+  assert.ok(buttons.indexOf(options().at(-1)) < buttons.indexOf(menu.querySelector(".model-browse")));
+  assert.equal(field.value, "sonnet");
+  for (const [provider, model] of local) {
+    options().find(row => row.dataset.provider === provider && row.value === model).click();
+    doc.querySelector(".ai-controls button.action").click();
+    await flush();
+    field.click();
+    assert.deepEqual(choices(), [["claude", "sonnet"], ...local]);
+  }
+  assert.deepEqual(requests.map(r => [r.provider, r.model]), local);
+});
+
+test("local-only discovery selects the reachable server in either completion order", async () => {
+  for (const order of [["ollama","lmstudio"], ["lmstudio","ollama"]]) {
+    for (const active of ["ollama","lmstudio"]) {
+      const pending = new Map();
+      const {doc} = createHarness(async (url, opts) => {
+        if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+        if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+        if (url.startsWith("api/ai-models?provider=")) {
+          return new Promise(resolve => pending.set(url.split("=")[1], resolve));
+        }
+        throw new Error(url);
+      }, undefined, "/example.org/app/modules");
+      await flush();
+      assert.equal(pending.size, 2);
+      for (const id of order) {
+        pending.get(id)(id === active ? jsonResponse([{id:"model", name:"Model"}]) : jsonResponse({error:"offline"}, 500));
+        await flush();
+      }
+      const field = doc.querySelector(".model-toggle");
+      assert.equal(field.value, "model");
+      assert.equal(field.querySelector(".model-source").textContent, localProbes.find(p => p.id === active).name);
+      assert.equal(doc.querySelector(".model-feedback").textContent, "");
+      assert.equal(doc.querySelector(".ai-controls button.action").disabled, false);
+    }
+  }
+});
+
+test("local discovery can retry when a server starts after the picker opens", async () => {
+  let started = false;
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=lmstudio" && started) return jsonResponse([{id:"org/model", name:"Model"}]);
+    if (url.startsWith("api/ai-models?provider=")) return jsonResponse([]);
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const run = doc.querySelector(".ai-controls button.action");
+  assert.equal(run.disabled, true);
+  assert.match(doc.querySelector(".model-feedback").textContent, /Ollama or LM Studio/);
+  started = true;
+  doc.querySelector(".model-feedback button").click();
+  await flush();
+  assert.equal(doc.querySelector(".model-toggle").value, "org/model");
+  assert.equal(run.disabled, false);
+});
+
+test("local reviews retry catalog discovery and send the selected model without a CLI prompt", async () => {
+  const provider = {id:"local", name:"Local", auth:"Local server", requiresModel:true};
+  const models = ["org/model:7b", "llama3.2:latest"].map(id => ({id, name:id}));
+  const requests = [], stored = new Map([["vendorseal.ai.provider", "codex"]]);
+  let lookups = 0;
+  const {doc, sandbox} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:[provider]});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=local") {
+      if (++lookups === 1) return jsonResponse({error:"Check VENDORSEAL_LOCAL_URL"}, 500);
+      return jsonResponse(models);
+    }
+    if (url === "api/ai-review") {
+      requests.push(JSON.parse(opts.body));
+      return jsonResponse({error:"Review busy"}, 409);
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  sandbox.localStorage = {getItem: key => stored.get(key), setItem: (key, value) => stored.set(key, value)};
+  await flush();
+  const field = doc.querySelector(".model-toggle"), run = doc.querySelector(".ai-controls button.action");
+  assert.equal(run.disabled, true);
+  assert.match(doc.querySelector(".model-feedback").textContent, /VENDORSEAL_LOCAL_URL/);
+  doc.querySelector(".model-feedback button").click();
+  await flush();
+  assert.equal(lookups, 2);
+  assert.equal(run.disabled, true);
+  field.click();
+  const options = field.popoverTargetElement.querySelectorAll(".model-option");
+  assert.deepEqual(options.map(row => row.value), models.map(m => m.id));
+  options[1].click();
+  assert.equal(field.querySelector(".model-source").textContent, "Local");
+  assert.equal(stored.get("vendorseal.ai.model.local.api"), "llama3.2:latest");
+  assert.equal(run.disabled, false);
+  run.click();
+  await flush();
+  assert.deepEqual(requests.map(r => [r.provider, r.model]), [["local", "llama3.2:latest"]]);
+});
+
+test("the model picker keeps a local option visible alongside cloud recommendations", async () => {
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:[
+      {id:"claude", name:"Claude Code", auth:"API key", requiresModel:true},
+      {id:"local", name:"Local", auth:"Local server", requiresModel:true}
+    ]});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=claude") return jsonResponse([{id:"sonnet", name:"Sonnet"}]);
+    if (url === "api/ai-models?provider=local") return jsonResponse([{id:"org/model:7b", name:"org/model:7b"}]);
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle");
+  field.click();
+  await flush();
+  const options = field.popoverTargetElement.querySelectorAll(".model-option");
+  assert.deepEqual(options.map(row => row.dataset.provider), ["claude", "local"]);
+  options[1].click();
+  assert.equal(field.value, "org/model:7b");
+});
+
+test("reopening the picker with an offline local probe opens search directly and keeps provider navigation working", async () => {
+  let pendingLMStudio;
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=ollama") return jsonResponse([
+      {id:"coder:7b", name:"coder:7b"}, {id:"llama3.2:latest", name:"llama3.2:latest"}
+    ]);
+    if (url === "api/ai-models?provider=lmstudio") {
+      return new Promise(resolve => { pendingLMStudio = resolve; });
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  pendingLMStudio(jsonResponse([]));
+  await flush();
+
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  field.click();
+  // Opening should go straight into Ollama's searchable catalog without flashing shortlist.
+  const search = menu.querySelector(".model-search input");
+  assert.ok(search);
+  assert.equal(menu.querySelector(".model-back"), null);
+  assert.equal(menu.querySelector(".model-heading"), null);
+  pendingLMStudio(jsonResponse([]));
+  await flush();
+  // Completing the background retry must not recreate the search box.
+  assert.equal(menu.querySelector(".model-search input"), search);
+
+  // Browsing to the offline LM Studio probe must show its panel header and Back button.
+  menu.querySelector(".model-browse").click();
+  const lmRow = menu.querySelectorAll(".model-provider").find(row => row.value === "lmstudio");
+  assert.equal(lmRow.disabled, false);
+  lmRow.click();
+  const back = menu.querySelector(".model-back");
+  assert.ok(back);
+  assert.equal(back.textContent, "LM Studio");
+  assert.equal(menu.querySelector(".model-browse"), null);
+  // Escape returns to Browse by provider instead of dismissing the popover.
+  menu.dispatchEvent({type:"keydown", key:"Escape", target:menu.querySelector(".model-search input"), preventDefault() {}});
+  assert.equal(menu.querySelector(".model-back")?.textContent, "Browse by provider");
+});
+
+test("invalid VENDORSEAL_LOCAL_URL and non-offline local probe errors are surfaced, and aria-busy tracks probing", async () => {
+  const pending = new Map();
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:[
+      {id:"local", name:"Local", auth:"Local server", requiresModel:true, unavailable:"VENDORSEAL_LOCAL_URL must use localhost or a loopback IP address"},
+      ...localProbes
+    ]});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url.startsWith("api/ai-models?provider=")) {
+      return new Promise(resolve => pending.set(url.split("=")[1], resolve));
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle"), feedback = doc.querySelector(".model-feedback");
+  assert.equal(field.getAttribute("aria-busy"), "true");
+  // Resolve ollama first; lmstudio is still probing so aria-busy must remain true.
+  pending.get("ollama")(jsonResponse([]));
+  await flush();
+  assert.equal(feedback.textContent, "Looking for local models…");
+  assert.equal(field.getAttribute("aria-busy"), "true");
+  pending.get("lmstudio")(jsonResponse([]));
+  await flush();
+  assert.equal(field.getAttribute("aria-busy"), "false");
+  assert.match(feedback.textContent, /VENDORSEAL_LOCAL_URL must use localhost/);
+
+  // A concrete server error from a probe must not be masked by the generic offline hint.
+  const {doc: doc2} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=ollama") return jsonResponse({error:"local model server returned HTTP 500"}, 500);
+    if (url === "api/ai-models?provider=lmstudio") return jsonResponse([]);
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  assert.match(doc2.querySelector(".model-feedback").textContent, /HTTP 500/);
+});
+
+test("reopening the picker retries an offline VENDORSEAL_LOCAL_URL server alongside a cloud provider", async () => {
+  let started = false;
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:[
+      {id:"claude", name:"Claude Code", auth:"API key", requiresModel:true},
+      {id:"local", name:"Local", auth:"Local server", requiresModel:true}
+    ]});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=claude") return jsonResponse([{id:"sonnet", name:"Sonnet"}]);
+    if (url === "api/ai-models?provider=local") {
+      return started ? jsonResponse([{id:"qwen:7b", name:"qwen:7b"}]) : jsonResponse({error:"offline"}, 500);
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  field.click();
+  await flush();
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.dataset.provider), ["claude"]);
+  menu.hidePopover();
+  started = true;
+  field.click();
+  await flush();
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.dataset.provider), ["claude", "local"]);
+});
+
+test("reopening the picker refreshes local model catalogs while deduplicating concurrent requests", async () => {
+  let ollamaModels = [{id:"llama3.2:latest", name:"llama3.2:latest"}];
+  let ollamaCalls = 0, pendingRefresh;
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=lmstudio") return jsonResponse([]);
+    if (url === "api/ai-models?provider=ollama") {
+      ollamaCalls++;
+      if (ollamaCalls === 2) return new Promise(resolve => { pendingRefresh = resolve; });
+      return jsonResponse(ollamaModels);
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  assert.equal(field.value, "llama3.2:latest");
+  assert.equal(ollamaCalls, 1);
+
+  // Reopen after installing a new model; closing and reopening while the refresh
+  // is still in flight shares the same request without issuing a third fetch.
+  ollamaModels = [
+    {id:"llama3.2:latest", name:"llama3.2:latest"},
+    {id:"qwen2.5-coder:7b", name:"qwen2.5-coder:7b"}
+  ];
+  field.click();
+  assert.equal(ollamaCalls, 2);
+  // Existing models remain visible immediately without a loading flash.
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.value), ["llama3.2:latest"]);
+  menu.hidePopover();
+  field.click();
+  assert.equal(ollamaCalls, 2);
+  pendingRefresh(jsonResponse(ollamaModels));
+  await flush();
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.value), ["llama3.2:latest", "qwen2.5-coder:7b"]);
+  menu.hidePopover();
+
+  // Removing all models clears the stale catalog on the next picker open.
+  ollamaModels = [];
+  field.click();
+  await flush();
+  assert.equal(ollamaCalls, 3);
+  assert.equal(menu.querySelectorAll(".model-option").length, 0);
+  assert.match(doc.querySelector(".model-feedback").textContent, /No local chat models found/);
+});
+
+test("Browse by provider Back returns to choices if a local probe comes online while direct catalog is open", async () => {
+  let pendingLMStudio, lmCalls = 0;
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=ollama") return jsonResponse([{id:"llama3.2:latest", name:"llama3.2:latest"}]);
+    if (url === "api/ai-models?provider=lmstudio") {
+      lmCalls++;
+      if (lmCalls === 1) return jsonResponse([]);
+      return new Promise(resolve => { pendingLMStudio = resolve; });
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  field.click();
+  // Direct catalog opens for Ollama while LM Studio re-probes in the background.
+  assert.ok(menu.querySelector(".model-search input"));
+  assert.ok(menu.querySelector(".model-browse"));
+  // LM Studio comes online while the picker is open.
+  pendingLMStudio(jsonResponse([{id:"qwen:7b", name:"qwen:7b"}]));
+  await flush();
+  menu.querySelector(".model-browse").click();
+  assert.equal(menu.querySelector(".model-back")?.textContent, "Browse by provider");
+  // Clicking Back returns to showChoices rather than entering a nested Ollama panel.
+  menu.querySelector(".model-back").click();
+  assert.equal(menu.querySelector(".model-back"), null);
+  assert.ok(menu.querySelector(".model-browse"));
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.dataset.provider), ["ollama", "lmstudio"]);
+});
+
+test("first open with VENDORSEAL_LOCAL_URL does not steal focus when unprobed local servers fail", async () => {
+  const pending = new Map();
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:[
+      {id:"local", name:"Local", auth:"Local server", requiresModel:true},
+      ...localProbes
+    ]});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=local") return jsonResponse([
+      {id:"m1", name:"m1"}, {id:"m2", name:"m2"}
+    ]);
+    if (url.startsWith("api/ai-models?provider=")) {
+      return new Promise(resolve => pending.set(url.split("=")[1], resolve));
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  field.click();
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.value), ["m1", "m2"]);
+  pending.get("ollama")(jsonResponse([]));
+  pending.get("lmstudio")(jsonResponse([]));
+  await flush();
+  // Menu stays on the choices list instead of jumping to search mid-interaction.
+  assert.equal(menu.querySelector(".model-search input"), null);
+  assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.value), ["m1", "m2"]);
+  // Subsequent opens immediately enter direct catalog search.
+  menu.hidePopover();
+  field.click();
+  assert.ok(menu.querySelector(".model-search input"));
+});
+
+test("open direct catalog switches live when Ollama goes offline and LM Studio becomes available", async () => {
+  for (const order of [["ollama", "lmstudio"], ["lmstudio", "ollama"]]) {
+    let phase = 0;
+    const pending = new Map();
+    const {doc} = createHarness(async (url, opts) => {
+      if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+      if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+      if (url.startsWith("api/ai-models?provider=")) {
+        const id = url.split("=")[1];
+        if (phase === 0) {
+          return id === "ollama" ? jsonResponse([{id:"llama3.2:latest", name:"llama3.2:latest"}]) : jsonResponse([]);
+        }
+        return new Promise(resolve => pending.set(id, resolve));
+      }
+      throw new Error(url);
+    }, undefined, "/example.org/app/modules");
+    await flush();
+    const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+    assert.equal(field.value, "llama3.2:latest");
+    phase = 1;
+    field.click();
+    // Opens directly into Ollama's searchable catalog while both probes refresh.
+    assert.ok(menu.querySelector(".model-search input"));
+    assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.value), ["llama3.2:latest"]);
+    for (const id of order) {
+      pending.get(id)(id === "lmstudio" ? jsonResponse([{id:"qwen:7b", name:"qwen:7b"}]) : jsonResponse([]));
+      await flush();
+    }
+    assert.equal(field.value, "qwen:7b");
+    assert.equal(field.querySelector(".model-source").textContent, "LM Studio");
+    assert.deepEqual(menu.querySelectorAll(".model-option").map(row => row.value), ["qwen:7b"]);
+    assert.equal(menu.querySelector(".model-status")?.textContent || "", "");
+    assert.ok(!menu.textContent.includes("No models found"));
+  }
+});
+
+test("background catalog refresh preserves scroll position while search input resets it", async () => {
+  let pendingRefresh, calls = 0;
+  const models = Array.from({length: 20}, (_, i) => ({id:`model-${i}`, name:`Model ${i}`}));
+  const {doc} = createHarness(async (url, opts) => {
+    if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+    if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+    if (url === "api/ai-models?provider=lmstudio") return jsonResponse([]);
+    if (url === "api/ai-models?provider=ollama") {
+      calls++;
+      if (calls === 1) return jsonResponse(models);
+      return new Promise(resolve => { pendingRefresh = resolve; });
+    }
+    throw new Error(url);
+  }, undefined, "/example.org/app/modules");
+  await flush();
+  const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+  field.click();
+  const list = menu.querySelector(".model-results");
+  const search = menu.querySelector(".model-search input");
+  list.scrollTop = 120;
+  pendingRefresh(jsonResponse(models));
+  await flush();
+  assert.equal(list.scrollTop, 120);
+  search.value = "model-1";
+  search.dispatchEvent({type:"input"});
+  assert.equal(list.scrollTop, 0);
+});
+
+test("open direct catalog reveals newly discovered local server models while preserving active search", async () => {
+  for (const action of ["no search", "clear search", "browse and go back"]) {
+    let pendingOllama, ollamaCalls = 0;
+    const {doc} = createHarness(async (url, opts) => {
+      if (url === "api/review") return jsonResponse({...baseReview, aiProviders:localProbes});
+      if (isNotesRead(url, opts)) return jsonResponse({count:0, notes:[]});
+      if (url === "api/ai-models?provider=lmstudio") return jsonResponse([{id:"lms-model", name:"lms-model"}]);
+      if (url === "api/ai-models?provider=ollama") {
+        if (++ollamaCalls === 1) return jsonResponse([]);
+        return new Promise(resolve => { pendingOllama = resolve; });
+      }
+      throw new Error(url);
+    }, undefined, "/example.org/app/modules");
+    await flush();
+    const field = doc.querySelector(".model-toggle"), menu = field.popoverTargetElement;
+    assert.equal(field.value, "lms-model");
+    field.click();
+    const search = menu.querySelector(".model-search input");
+    assert.ok(search);
+    assert.ok(menu.contains(doc.activeElement));
+    if (action !== "no search") {
+      search.value = "lms";
+      search.dispatchEvent({type:"input"});
+    }
+
+    pendingOllama(jsonResponse([{id:"qwen2.5-coder:14b", name:"qwen2.5-coder:14b"}]));
+    await flush();
+    if (action !== "no search") {
+      assert.equal(menu.querySelector(".model-search input"), search);
+      assert.equal(search.value, "lms");
+      assert.equal(doc.activeElement, search);
+      if (action === "clear search") {
+        search.value = "";
+        search.dispatchEvent({type:"input"});
+      } else {
+        menu.querySelector(".model-browse").click();
+        menu.querySelector(".model-back").click();
+      }
+    }
+
+    const options = menu.querySelectorAll(".model-option");
+    assert.deepEqual(options.map(row => [row.dataset.provider, row.value]), [
+      ["ollama", "qwen2.5-coder:14b"], ["lmstudio", "lms-model"]
+    ], action);
+    const buttons = menu.querySelectorAll("button");
+    assert.ok(buttons.indexOf(options.at(-1)) < buttons.indexOf(menu.querySelector(".model-browse")));
+    assert.ok(menu.contains(doc.activeElement));
+    assert.equal(field.value, "lms-model");
+  }
+});
+
 test("the shortlist opens a searchable catalog and preserves a non-shortlisted selection", async () => {
   const models = [
     {id: "claude-opus-4-6", name: "Opus"},

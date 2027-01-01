@@ -23,6 +23,7 @@ type File struct {
 type batchFile struct {
 	File
 	encoded json.RawMessage
+	caps    []string
 }
 
 // capabilityName matches valid static-analysis capability identifiers attached to diff inputs.
@@ -43,20 +44,6 @@ func attachCapabilities(input *fileInput, c review.Change, caps []string) {
 	}
 }
 
-// encodeFileInput encodes input for prompt inclusion, dropping optional capability hints if needed to fit within maxInputBytes.
-func encodeFileInput(input fileInput) ([]byte, bool, error) {
-	encoded, err := input.encode()
-	if err != nil && len(input.NewCapabilities) != 0 {
-		// Prefer a complete diff over optional hints near the size limit.
-		input.NewCapabilities = nil
-		encoded, err = input.encode()
-	}
-	if err != nil {
-		return nil, false, err
-	}
-	return encoded, len(input.NewCapabilities) > 0, nil
-}
-
 // prepareFile converts a change and view into an encoded batchFile for review.
 func prepareFile(id int, c review.Change, v review.View, caps []string) (batchFile, error) {
 	var input fileInput
@@ -71,18 +58,38 @@ func prepareFile(id int, c review.Change, v review.View, caps []string) (batchFi
 	if err != nil {
 		return batchFile{}, err
 	}
-	encoded, hasCaps, err := encodeFileInput(input)
+	encoded, err := input.encode()
+	if err != nil && len(input.NewCapabilities) != 0 {
+		// Prefer a complete diff over optional hints near the size limit.
+		input.NewCapabilities = nil
+		encoded, err = input.encode()
+	}
 	if err != nil {
 		return batchFile{}, err
 	}
-	return batchFile{File: File{ID: id, Change: c, View: v, HasCapabilities: hasCaps}, encoded: encoded}, nil
+	return batchFile{
+		File:    File{ID: id, Change: c, View: v, HasCapabilities: len(input.NewCapabilities) != 0},
+		encoded: encoded, caps: input.NewCapabilities,
+	}, nil
 }
 
 // Batch holds files for a single module within the provider input limit.
 // Its zero value is empty.
 type Batch struct {
-	files []batchFile
-	size  int
+	files  []batchFile
+	size   int
+	single bool
+	limit  int
+}
+
+// NewBatch keeps local reviews small and checkpoints each file independently
+// on the built-in servers. A single large file can still span several requests.
+func (c *Client) NewBatch(provider string) Batch {
+	p, _ := c.provider(provider)
+	if server, ok := p.(localProvider); ok {
+		return Batch{single: server.catalog != "", limit: localInputLimit}
+	}
+	return Batch{}
 }
 
 // Append validates a file and appends it to the current batch. If the file
@@ -101,9 +108,13 @@ func (b *Batch) Append(id int, c review.Change, v review.View, caps []string) (B
 		dup := slices.ContainsFunc(b.files, func(existing batchFile) bool {
 			return review.VendorRelative(existing.Change.Path) == path
 		})
-		if b.files[0].Change.Module != c.Module || dup || b.size+1+len(f.encoded) > maxInputBytes {
+		limit := b.limit
+		if limit == 0 {
+			limit = maxInputBytes
+		}
+		if b.single || b.files[0].Change.Module != c.Module || dup || b.size+1+len(f.encoded) > limit {
 			full = *b
-			*b = Batch{}
+			*b = Batch{single: b.single, limit: b.limit}
 		} else {
 			b.size++
 		}
@@ -119,12 +130,36 @@ func (b *Batch) Len() int { return len(b.files) }
 // File returns a copy of the metadata for the file at index i.
 func (b *Batch) File(i int) File { return b.files[i].File }
 
-// PromptBytes includes the JSON envelope and separators sent to the provider.
-func (b *Batch) PromptBytes() int {
+// Plan returns the planned inference request count and total prompt bytes for b,
+// excluding any retries requested by a server with a smaller context window.
+func (b *Batch) Plan() (requests, promptBytes int) {
 	if len(b.files) == 0 {
-		return 0
+		return 0, 0
 	}
-	return b.size + len(`{"files":[]}`)
+	if b.single || b.limit > 0 && b.size > b.limit {
+		for _, file := range b.files {
+			for _, part := range file.excerpts(review.Rows(file.Patch)) {
+				requests++
+				promptBytes += len(part.prompt())
+			}
+		}
+		return requests, promptBytes
+	}
+	return 1, b.size + len(`{"files":[]}`)
+}
+
+// Requests returns the number of planned inference requests for b, excluding
+// any retries requested by a server with a smaller context window.
+func (b *Batch) Requests() int {
+	requests, _ := b.Plan()
+	return requests
+}
+
+// PromptBytes includes the planned JSON envelopes and separators, excluding
+// any retries requested by a server with a smaller context window.
+func (b *Batch) PromptBytes() int {
+	_, promptBytes := b.Plan()
+	return promptBytes
 }
 
 // ReviewBatch validates all returned findings against their original input files.
@@ -132,6 +167,9 @@ func (c *Client) ReviewBatch(ctx context.Context, dir string, opts Options, b Ba
 	opts.Provider = CanonicalProvider(opts.Provider)
 	if len(b.files) == 0 {
 		return nil, "", errors.New("no text files to review")
+	}
+	if c.localExcerpts(opts.Provider, b.size) {
+		return c.reviewLocalBatch(ctx, dir, opts, b, 0)
 	}
 	var input struct {
 		Files []json.RawMessage `json:"files"`
@@ -147,6 +185,13 @@ func (c *Client) ReviewBatch(ctx context.Context, dir string, opts Options, b Ba
 	}
 	selection := modelSelection{requested: opts.Model, apiOnly: opts.APIOnly, trackUsage: true, batchPaths: batchPaths}
 	response, err := c.reviewInput(ctx, dir, opts.Provider, &selection, prompt)
+	if errors.Is(err, errLocalContext) {
+		maxBytes := 0
+		if len(b.files) == 1 {
+			maxBytes = max(1, len(prompt)/2)
+		}
+		return c.reviewLocalBatch(ctx, dir, opts, b, maxBytes)
+	}
 	if err != nil {
 		return nil, selection.name(), err
 	}

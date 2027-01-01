@@ -24,6 +24,7 @@ type Provider struct {
 	Name          string `json:"name"`
 	Auth          string `json:"auth,omitempty"`
 	RequiresModel bool   `json:"requiresModel,omitempty"`
+	AutoDiscover  bool   `json:"autoDiscover,omitempty"`
 	Unavailable   string `json:"unavailable,omitempty"`
 }
 
@@ -31,6 +32,8 @@ type Provider struct {
 // provider discovery, API-key authentication, and isolated CLI execution.
 type Env struct {
 	Path                     string // PATH value used to locate provider CLIs outside the worktree
+	LocalURL                 string // VENDORSEAL_LOCAL_URL
+	LocalAPIKey              string // VENDORSEAL_LOCAL_API_KEY (optional)
 	OpenAIAPIKey             string // OPENAI_API_KEY
 	CodexAPIKey              string // CODEX_API_KEY (takes precedence over OpenAIAPIKey)
 	CodexHome                string // CODEX_HOME
@@ -69,8 +72,10 @@ type Client struct {
 	// Env supplies provider API keys, PATH, and user directories.
 	Env Env
 
-	// Transport overrides the HTTPS transport for direct API requests.
-	// When nil, a cloned default transport with keep-alives disabled is used.
+	// LocalOnly restricts provider discovery and reviews to loopback servers.
+	LocalOnly bool
+
+	// Transport overrides the HTTP transport for direct API requests.
 	Transport http.RoundTripper
 
 	// BundledModelsTimeout bounds Codex's local bundled-catalog probe before
@@ -112,38 +117,64 @@ func (c *Client) bundledModelsTimeout() time.Duration {
 	return 3 * time.Second
 }
 
-// provider abstracts model discovery and CLI review execution for a supported AI reviewer.
+// provider describes model discovery for a supported AI reviewer.
 type provider interface {
 	id() string
 	name() string
 	apiKey(env Env) string
-	cliAuthWarning(env Env) string
-	apiOnlyError() error
 	listModels(ctx context.Context, client *Client, dir string) ([]Model, error)
 	parseModels(out []byte, apiKey bool) ([]Model, error)
+}
+
+// cliProvider can run reviews via an installed CLI.
+type cliProvider interface {
+	provider
+	cliAuthWarning(env Env) string
+	apiOnlyError() error
 	runCLIReview(ctx context.Context, client *Client, dir string, selection *modelSelection, prompt []byte) ([]byte, error)
 }
 
-// directReviewer is implemented by providers that can call an HTTPS API
-// directly with an API key instead of invoking a local CLI.
+// directReviewer can run reviews via a provider API without invoking a CLI.
 type directReviewer interface {
 	runDirectReview(ctx context.Context, client *Client, key string, selection *modelSelection, prompt []byte) ([]byte, error)
 }
 
-// isDirectAPI reports whether p supports calling a provider HTTPS API directly with an API key.
+// isDirectAPI reports whether p supports direct API reviews.
 func isDirectAPI(p provider) bool {
 	_, ok := p.(directReviewer)
 	return ok
 }
 
 // allProviders lists the supported AI review provider adapters in discovery order.
-// An explicit API key selects API billing; otherwise each adapter uses native
-// CLI sign-in. Discovery never starts a CLI or probes an account.
+// Discovery never starts a CLI or probes an account.
 var allProviders = [...]provider{
 	codexProvider{},
 	claudeProvider{},
 	agyProvider{},
 	cursorProvider{},
+	localProvider{providerID: "local", label: "Local"},
+	localProvider{providerID: "ollama", label: "Ollama", baseURL: DefaultLocalURL, catalog: "/api/tags", ollama: true},
+	localProvider{providerID: "lmstudio", label: "LM Studio", baseURL: "http://127.0.0.1:1234/v1", catalog: "/api/v1/models"},
+}
+
+// provider restricts both catalog and review requests in local-only sessions.
+func (c *Client) provider(id string) (provider, bool) {
+	// The default local endpoint is Ollama. Apply the same catalog checks and
+	// context controls when VENDORSEAL_LOCAL_URL is omitted or explicitly
+	// points to an equivalent local Ollama endpoint.
+	if id == "local" {
+		raw := c.env().LocalURL
+		if raw == "" {
+			id = "ollama"
+		} else if isOllamaURL(raw) {
+			return localProvider{providerID: "local", label: "Local", catalog: "/api/tags", ollama: true}, true
+		}
+	}
+	p, ok := lookupProviderAdapter(id)
+	if _, local := p.(localProvider); c != nil && c.LocalOnly && !local {
+		return nil, false
+	}
+	return p, ok
 }
 
 // lookupProviderAdapter canonicalizes id and returns its matching provider adapter.
@@ -176,11 +207,12 @@ func CanonicalProvider(id string) string {
 // CLI without an API key (or with CLAUDE_CODE_OAUTH_TOKEN), using c.Env.
 func (c *Client) CLIAuthWarning(id string) string {
 	env := c.env()
-	p, ok := lookupProviderAdapter(id)
-	if !ok || p.apiKey(env) != "" {
+	p, _ := c.provider(id)
+	cli, ok := p.(cliProvider)
+	if !ok || cli.apiKey(env) != "" {
 		return ""
 	}
-	return p.cliAuthWarning(env)
+	return cli.cliAuthWarning(env)
 }
 
 // ProviderName returns the display name for a known provider ID, or id itself.
@@ -191,13 +223,26 @@ func ProviderName(id string) string {
 	return id
 }
 
-// Providers discovers installed CLIs without starting them or contacting a
-// provider, using c.Env to locate executables and detect API keys.
+// Providers lists configured reviewers and local discovery candidates without
+// starting a CLI or contacting a server. The picker probes candidates via Models.
 func (c *Client) Providers(dir string) []Provider {
 	env := c.env()
-	tools := c.searchPath(dir)
+	localOnly := c != nil && c.LocalOnly
+	var tools tool.Path
+	if !localOnly {
+		tools = c.searchPath(dir)
+	}
 	list := make([]Provider, 0, len(allProviders))
 	for _, adapter := range allProviders {
+		if local, ok := adapter.(localProvider); ok {
+			if local.autoDiscover() || env.LocalURL != "" {
+				list = append(list, local.info(env))
+			}
+			continue
+		}
+		if localOnly {
+			continue
+		}
 		p := Provider{ID: adapter.id(), Name: adapter.name()}
 		key := adapter.apiKey(env)
 		direct := isDirectAPI(adapter)
@@ -246,6 +291,7 @@ type modelSelection struct {
 	apiOnly    bool
 	trackUsage bool
 	batchPaths []string // non-empty for multi-file batches
+	anchors    []string // exact line references available in a local excerpt
 	reported   string
 }
 
@@ -254,13 +300,17 @@ func (s *modelSelection) name() string {
 	return cmp.Or(s.reported, s.requested)
 }
 
-// validateModel checks that provider is supported and any non-empty model ID is syntactically valid.
-func validateModel(provider, model string) error {
-	if !validProvider(provider) {
+// validateModel checks the provider and requested model before a review.
+func validateModel(id, model string) error {
+	p, ok := lookupProviderAdapter(id)
+	if !ok {
 		return InputError("unknown AI review provider")
 	}
 	if model != "" && !review.ValidModel(model) {
 		return InputError("use a model ID of up to 128 characters beginning with a letter or digit")
+	}
+	if _, local := p.(localProvider); local && !localModel(model) {
+		return InputError("choose a locally hosted model ID")
 	}
 	return nil
 }
@@ -282,7 +332,7 @@ type providerWorkspace struct {
 }
 
 // openProviderWorkspace resolves adapter's CLI and creates an isolated temporary workspace outside the reviewed repository containing dir.
-func openProviderWorkspace(client *Client, dir string, adapter provider) (*providerWorkspace, error) {
+func openProviderWorkspace(client *Client, dir string, adapter cliProvider) (*providerWorkspace, error) {
 	cfg := client.env()
 	tools := client.searchPath(dir)
 	cli, err := lookupProvider(tools, adapter.id())
@@ -322,7 +372,7 @@ func openProviderWorkspace(client *Client, dir string, adapter provider) (*provi
 	return &providerWorkspace{cli, root, home, work, key, env}, nil
 }
 
-// runProviderModel validates prompt and model options and dispatches the review to either the provider's direct HTTPS API or its local CLI.
+// runProviderModel validates the prompt and dispatches the review to a direct API or CLI.
 func (c *Client) runProviderModel(ctx context.Context, dir, id string, selection *modelSelection, prompt []byte) ([]byte, error) {
 	if len(prompt) == 0 || len(prompt) > promptLimit {
 		return nil, errors.New("AI review input is empty or exceeds 512 KiB")
@@ -330,19 +380,22 @@ func (c *Client) runProviderModel(ctx context.Context, dir, id string, selection
 	if err := validateModel(id, selection.requested); err != nil {
 		return nil, err
 	}
-	adapter, ok := lookupProviderAdapter(id)
+	adapter, ok := c.provider(id)
 	if !ok {
 		return nil, InputError("unknown AI review provider")
 	}
-	if direct, ok := adapter.(directReviewer); ok {
-		if key := adapter.apiKey(c.env()); key != "" {
-			return direct.runDirectReview(ctx, c, key, selection, prompt)
-		}
+	cli, hasCLI := adapter.(cliProvider)
+	key := adapter.apiKey(c.env())
+	if direct, ok := adapter.(directReviewer); ok && (!hasCLI || key != "") {
+		return direct.runDirectReview(ctx, c, key, selection, prompt)
+	}
+	if !hasCLI {
+		return nil, InputError("unsupported AI review provider")
 	}
 	if selection.apiOnly {
-		return nil, adapter.apiOnlyError()
+		return nil, cli.apiOnlyError()
 	}
-	return adapter.runCLIReview(ctx, c, dir, selection, prompt)
+	return cli.runCLIReview(ctx, c, dir, selection, prompt)
 }
 
 // providerCLI identifies a resolved provider executable and optional Windows npm shim alias and script.

@@ -58,6 +58,8 @@ func lookupProcessEnv(lookup func(string) (string, bool), configDir, cacheDir, h
 		},
 		ai: ai.Env{
 			Path:                     pathEnv,
+			LocalURL:                 get("VENDORSEAL_LOCAL_URL"),
+			LocalAPIKey:              get("VENDORSEAL_LOCAL_API_KEY"),
 			OpenAIAPIKey:             get("OPENAI_API_KEY"),
 			CodexAPIKey:              get("CODEX_API_KEY"),
 			CodexHome:                get("CODEX_HOME"),

@@ -20,9 +20,9 @@ import (
 // codexProvider adapts the Codex CLI and direct OpenAI Responses API reviews.
 type codexProvider struct{}
 
-// Compile-time checks that codexProvider implements provider and directReviewer.
+// Compile-time checks that codexProvider implements cliProvider and directReviewer.
 var (
-	_ provider       = codexProvider{}
+	_ cliProvider    = codexProvider{}
 	_ directReviewer = codexProvider{}
 )
 
@@ -233,6 +233,7 @@ func runDirectCodex(ctx context.Context, key string, selection *modelSelection, 
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+key)
+	reportRequest(ctx, len(prompt))
 	res, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {

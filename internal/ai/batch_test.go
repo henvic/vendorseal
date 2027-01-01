@@ -79,7 +79,12 @@ func TestAIBatchCapabilities(t *testing.T) {
 func TestAIModelInput(t *testing.T) {
 	t.Parallel()
 	for _, p := range allProviders {
-		for _, model := range []string{"", "some-provider/model:v2.1", "sonnet[1m]"} {
+		if _, ok := p.(cliProvider); ok {
+			if err := validateModel(p.id(), ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, model := range []string{"some-provider/model:v2.1", "sonnet[1m]"} {
 			if err := validateModel(p.id(), model); err != nil {
 				t.Fatal(err)
 			}

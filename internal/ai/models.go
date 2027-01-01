@@ -25,13 +25,17 @@ type Model struct {
 // Models asks the installed CLI or direct API for its picker entries without
 // starting a turn.
 func (c *Client) Models(ctx context.Context, dir, id string) ([]Model, error) {
-	adapter, ok := lookupProviderAdapter(id)
+	adapter, ok := c.provider(id)
 	if !ok {
 		return nil, InputError("unknown AI review provider")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	return adapter.listModels(ctx, c, dir)
+	models, err := adapter.listModels(ctx, c, dir)
+	if errors.Is(err, errLocalOffline) {
+		return []Model{}, nil
+	}
+	return models, err
 }
 
 // modelCollector deduplicates and sanitizes model entries parsed from CLI output.

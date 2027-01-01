@@ -18,6 +18,9 @@ func TestCanonicalProviderAndName(t *testing.T) {
 		{"gemini", "agy", "Google Antigravity"},
 		{"agy", "agy", "Google Antigravity"},
 		{"agent", "agent", "Cursor Agent"},
+		{"local", "local", "Local"},
+		{"ollama", "ollama", "Ollama"},
+		{"lmstudio", "lmstudio", "LM Studio"},
 		{"custom", "custom", "custom"},
 	} {
 		if got := ai.CanonicalProvider(tc.in); got != tc.canonical {

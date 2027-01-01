@@ -211,7 +211,8 @@ func (report *scanReport) scan(ctx context.Context, r *review.Session, module st
 		}
 	}
 	report.Changed = len(ids)
-	var batch ai.Batch
+	batch := opts.aiClient().NewBatch(opts.Provider)
+	batchNum := 0
 	for _, id := range ids {
 		c := r.Changes[id]
 		v, err := r.File(ctx, c)
@@ -228,54 +229,62 @@ func (report *scanReport) scan(ctx context.Context, r *review.Session, module st
 		}
 		report.Eligible++
 		if full.Len() > 0 {
-			if err := report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, full, stderr); err != nil {
+			batchNum++
+			if err := report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, batchNum, full, stderr); err != nil {
 				return err
 			}
 		}
 	}
 	if batch.Len() > 0 {
-		return report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, batch, stderr)
+		batchNum++
+		return report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, batchNum, batch, stderr)
 	}
 	return ctx.Err()
 }
 
 // batch accounts for b in report and, unless running in dry-run mode, sends b
 // to client, revalidates the reviewed files, and records any findings.
-func (report *scanReport) batch(ctx context.Context, r *review.Session, client *ai.Client, log *slog.Logger, opts ai.Options, b ai.Batch, stderr io.Writer) error {
+func (report *scanReport) batch(ctx context.Context, r *review.Session, client *ai.Client, log *slog.Logger, opts ai.Options, batchNum int, b ai.Batch, stderr io.Writer) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	report.Batches++
-	report.InputBytes += int64(b.PromptBytes())
 	mod := b.File(0).Change.Module
 	if report.DryRun {
+		requests, promptBytes := b.Plan()
+		report.Batches += requests
+		report.InputBytes += int64(promptBytes)
 		log.Debug("planned scan batch",
 			slog.String("module", display.Text(mod)),
-			slog.Int("batch", report.Batches),
+			slog.Int("batch", batchNum),
+			slog.Int("requests", requests),
 			slog.Int("files", b.Len()),
-			slog.Int("prompt_bytes", b.PromptBytes()),
+			slog.Int("prompt_bytes", promptBytes),
 		)
 		return nil
 	}
 	if stderr != nil {
-		if report.Batches == 1 && !opts.APIOnly {
+		if batchNum == 1 && !opts.APIOnly {
 			if warning := client.CLIAuthWarning(opts.Provider); warning != "" {
 				fmt.Fprintf(stderr, "Warning: %s\n", warning)
 			}
 		}
-		fmt.Fprintf(stderr, "Reviewing %s (batch %d, %d files)…\n", display.Text(mod), report.Batches, b.Len())
+		fmt.Fprintf(stderr, "Reviewing %s (batch %d, %d files)…\n", display.Text(mod), batchNum, b.Len())
 	}
-	notes, model, err := client.ReviewBatch(ctx, r.RepoRoot(), opts, b)
+	reqCtx := ai.WithRequest(ctx, func(promptBytes int) {
+		report.Batches++
+		report.InputBytes += int64(promptBytes)
+	})
+	notes, model, err := client.ReviewBatch(reqCtx, r.RepoRoot(), opts, b)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
 			err = fmt.Errorf("timed out after %s", ai.Timeout)
 		}
 		log.Debug("scan batch failed",
 			slog.String("module", display.Text(mod)),
-			slog.Int("batch", report.Batches),
+			slog.Int("batch", batchNum),
 			slog.String("error", display.Text(err.Error())),
 		)
-		return fmt.Errorf("%s review of %s (batch %d): %w", opts.Provider, mod, report.Batches, err)
+		return fmt.Errorf("%s review of %s (batch %d): %w", opts.Provider, mod, batchNum, err)
 	}
 	if !review.ValidModel(model) {
 		model = opts.Model
@@ -299,8 +308,12 @@ func (report *scanReport) batch(ctx context.Context, r *review.Session, client *
 			if n.RedFlag {
 				report.RedFlags++
 			}
+			findingModel := model
+			if review.ValidModel(n.Model) {
+				findingModel = n.Model
+			}
 			report.Findings = append(report.Findings, scanFinding{Assessment: n.Assessment, Path: f.Change.Path, Module: f.Change.Module,
-				Side: side, Start: n.Start, End: n.End, Comment: n.Comment, Model: model})
+				Side: side, Start: n.Start, End: n.End, Comment: n.Comment, Model: findingModel})
 		}
 	}
 	report.Reviewed += b.Len()

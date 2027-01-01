@@ -43,6 +43,7 @@ func runSignedInCodex(ctx context.Context, cfg Env, cli providerCLI, dir, home, 
 		"-c", `cli_auth_credentials_store="file"`, "-c", `model_instructions_file=`+strconv.Quote(instructions),
 	)
 	args = append(withModel(args, model), "-")
+	reportRequest(ctx, len(prompt))
 	out, err := commandOutput(ctx, cli, work, env, args, prompt, outputLimit)
 	if err != nil && ctx.Err() == nil {
 		return nil, fmt.Errorf("codex review failed; check the CLI supports the required isolation settings and %s: %w", codexSignIn, err)

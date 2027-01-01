@@ -144,15 +144,32 @@ printf 'fixture review'
 			if err := os.WriteFile(filepath.Join(bin, id), []byte(script), 0700); err != nil {
 				t.Fatal(err)
 			}
-			out, err := client.runProviderModel(t.Context(), project, id, &modelSelection{}, []byte("fixture-diff"))
+			prompt := []byte("fixture-diff")
+			var requests []int
+			ctx := WithRequest(t.Context(), func(n int) { requests = append(requests, n) })
+			out, err := client.runProviderModel(ctx, project, id, &modelSelection{}, prompt)
 			if err != nil || string(out) != "fixture review" {
 				t.Fatalf("review = %q, err = %v", out, err)
+			}
+			if !slices.Equal(requests, []int{len(prompt)}) {
+				t.Fatalf("request sizes = %v, want one %d-byte prompt", requests, len(prompt))
 			}
 			updated, err := os.ReadFile(filepath.Join(original, source))
 			if err != nil || string(updated) != "refreshed" {
 				t.Fatalf("expected CLI refresh to reach the original fixture file: %v", err)
 			}
 			if id == "agy" {
+				script = strings.Replace(script, "= fixture-login ]", "= refreshed ]", 1)
+				wrongAgent := strings.Replace(script, `"agent":"vendorseal-review"`, `"agent":"default"`, 1)
+				if err := os.WriteFile(filepath.Join(bin, id), []byte(wrongAgent), 0700); err != nil {
+					t.Fatal(err)
+				}
+				requests = nil
+				_, err = client.runProviderModel(ctx, project, id, &modelSelection{}, prompt)
+				if err == nil || !strings.Contains(err.Error(), "did not select the restricted review agent") || len(requests) != 0 {
+					t.Fatalf("unexpected agent: err = %v, request sizes = %v", err, requests)
+				}
+
 				for _, tt := range []struct {
 					stderr, want string
 					hint         bool
@@ -162,12 +179,11 @@ printf 'fixture review'
 					{"HTTP 401", "authentication failed", true},
 				} {
 					failed := strings.Replace(script, `"status":"SUCCESS"`, `"status":"ERROR"`, 1)
-					failed = strings.Replace(failed, "= fixture-login ]", "= refreshed ]", 1)
 					failed += "echo '" + tt.stderr + "' >&2\n"
 					if err := os.WriteFile(filepath.Join(bin, id), []byte(failed), 0700); err != nil {
 						t.Fatal(err)
 					}
-					_, err := client.runProviderModel(t.Context(), project, id, &modelSelection{}, []byte("fixture-diff"))
+					_, err := client.runProviderModel(t.Context(), project, id, &modelSelection{}, prompt)
 					if err == nil || !strings.Contains(err.Error(), tt.want) || strings.Contains(err.Error(), "To sign in") != tt.hint {
 						t.Fatalf("stderr %q: %v", tt.stderr, err)
 					}

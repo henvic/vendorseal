@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/henvic/vendorseal/internal/ai"
 	"github.com/henvic/vendorseal/internal/buildinfo"
 	"github.com/henvic/vendorseal/internal/display"
 	"github.com/henvic/vendorseal/internal/review"
@@ -87,14 +88,16 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 	var target string
 	var skip skipScanners
 	var ci scanOptions
+	client := env.aiClient()
 	switch command {
 	case "":
+		flags.BoolVar(&client.LocalOnly, "local", false, "limit AI reviews to Ollama, LM Studio and VENDORSEAL_LOCAL_URL")
 		flags.BoolVar(&noBrowser, "no-browser", false, "skip opening the local URL in a browser")
 		flags.IntVar(&port, "port", 0, "local port to listen on (default: select a free port)")
 		flags.StringVar(&target, "target", "", "Go analysis target platform GOOS/GOARCH (default: saved project target or host, cgo disabled)")
 		flags.Func("skip", "skip optional analyzers: comma-separated `scanners` (capslock, govulncheck; repeatable)", skip.add)
 	case "scan":
-		flags.StringVar(&ci.Provider, "provider", "", "AI provider: codex (openai), claude (anthropic), agy (gemini), or agent (required)")
+		flags.StringVar(&ci.Provider, "provider", "", "AI provider: codex (openai), claude (anthropic), agy (gemini), agent, ollama, lmstudio, or local (required)")
 		flags.StringVar(&ci.Model, "model", "", "model ID to request from the provider (required)")
 		flags.StringVar(&ci.format, "format", "text", "report format: text, json, or markdown")
 		flags.Func("include-module", "include module paths matching any supplied Go `regexp` (repeatable)", ci.include.add)
@@ -112,6 +115,7 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 		case "scan":
 			fmt.Fprintln(stderr, "Usage: vendorseal scan --provider <provider> --model <model> [flags] [directory]")
 			fmt.Fprintln(stderr, "Review changed dependency files and write a CI report to stdout.")
+			fmt.Fprintln(stderr, "Ollama and LM Studio use loopback ports 11434 and 1234. The local provider uses VENDORSEAL_LOCAL_URL (default "+ai.DefaultLocalURL+").")
 		default:
 			fmt.Fprintln(stderr, "Usage: vendorseal [flags] [directory]")
 			fmt.Fprintln(stderr, "       vendorseal scan --provider <provider> --model <model> [flags] [directory]")
@@ -169,7 +173,7 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 	context.AfterFunc(ctx, stop)
 	if command == "scan" {
 		ci.env = env.review
-		ci.client = env.aiClient()
+		ci.client = client
 		ci.logger = logger
 		return ci.run(ctx, flags.Arg(0), *base, *revRange, *module, out, stderr)
 	}
@@ -178,7 +182,7 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 		Base: *base, Range: *revRange, Module: *module, Target: target, Port: port, NoBrowser: noBrowser,
 		SkipCapslock: skip.capslock, SkipGovulncheck: skip.govulncheck,
 		Env: env.review, GovulnDB: env.govulnDB,
-		ConfigDir: env.configDir, CacheDir: env.cacheDir, AI: env.aiClient(), Logger: logger,
+		ConfigDir: env.configDir, CacheDir: env.cacheDir, AI: client, Logger: logger,
 		Stdout: out, Stderr: stderr,
 	})
 	if errors.Is(err, review.ErrInvalidTarget) {

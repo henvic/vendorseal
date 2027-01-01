@@ -72,6 +72,7 @@ installed CLI after confirmation in the web UI (verify terms of service of your 
 - **Anthropic / Claude** (`ANTHROPIC_API_KEY` or `claude` CLI)
 - **Google Gemini / Antigravity** (`GEMINI_API_KEY` or `agy` CLI)
 - **Cursor Agent** (`CURSOR_API_KEY` or `agent` CLI)
+- **Local models** (Ollama on `127.0.0.1:11434`, LM Studio on `127.0.0.1:1234`, or any loopback OpenAI-compatible server via `VENDORSEAL_LOCAL_URL` and optional `VENDORSEAL_LOCAL_API_KEY`; pass `-local` to restrict the web UI to local servers and ensure the server's context window fits the reviewed diffs)
 
 > [!WARNING]
 > Vendorseal is early alpha software, and most of the code here is AI generated.

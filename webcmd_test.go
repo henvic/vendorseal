@@ -13,7 +13,7 @@ func TestWebUsage(t *testing.T) {
 	if err := run([]string{"-h"}, io.Discard, &help); err != nil {
 		t.Fatal(err)
 	}
-	for _, flag := range []string{"vendorseal scan", "-base", "-module", "-port", "-no-browser", "-skip"} {
+	for _, flag := range []string{"vendorseal scan", "-base", "-local", "-module", "-port", "-no-browser", "-skip"} {
 		if !strings.Contains(help.String(), flag) {
 			t.Errorf("missing %q in web help", flag)
 		}
@@ -25,7 +25,7 @@ func TestWebUsage(t *testing.T) {
 		{"-port", "65536"}, {"-port", "-1"}, {"-print"}, {"one", "two"},
 		{"web", "-no-browser"}, {"diff", "-no-browser"},
 		{"-skip", ""}, {"-skip", "unknown"}, {"-skip", "capslock,"}, {"-skip", "capslock,unknown"},
-		{"scan", "-skip", "capslock"},
+		{"scan", "-skip", "capslock"}, {"scan", "-local"},
 	} {
 		err := run(args, io.Discard, io.Discard)
 		if _, ok := errors.AsType[usageError](err); !ok {

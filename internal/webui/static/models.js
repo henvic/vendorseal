@@ -11,18 +11,24 @@ export function preference(key, value) {
 
 // Share in-flight and successful catalog requests across review forms.
 const modelCatalogs = new Map();
-export function modelsForProvider(id) {
-  if (!modelCatalogs.has(id)) {
-    const request = api("ai-models?" + new URLSearchParams({provider: id})).then(models => {
-      if (!models?.length) throw new Error("Empty model list");
-      return models;
-    }).catch(error => {
-      modelCatalogs.delete(id);
-      throw error;
-    });
-    modelCatalogs.set(id, request);
-  }
-  return modelCatalogs.get(id);
+export function modelsForProvider(id, refresh = false) {
+  const cached = modelCatalogs.get(id);
+  if (cached && (!refresh || !cached.settled)) return cached.promise;
+  const entry = {settled: false};
+  entry.promise = api("ai-models?" + new URLSearchParams({provider: id})).then(models => {
+    if (!models?.length) {
+      const err = new Error("No models found. Check that the server is running and has a chat model installed.");
+      err.emptyCatalog = true;
+      throw err;
+    }
+    entry.settled = true;
+    return models;
+  }).catch(error => {
+    if (modelCatalogs.get(id) === entry) modelCatalogs.delete(id);
+    throw error;
+  });
+  modelCatalogs.set(id, entry);
+  return entry.promise;
 }
 
 // Each tier tries families in order, then prefers the newest matching version.
@@ -74,7 +80,8 @@ export function modelShortlist(provider, models) {
 }
 
 function modelPrefKey(provider) {
-  return "model." + provider.id + (provider.auth === "API key" ? ".api" : ".cli");
+  const api = provider.auth === "API key" || provider.auth === "Local server";
+  return "model." + provider.id + (api ? ".api" : ".cli");
 }
 
 function legacyModelPref(provider, saved) {
@@ -226,6 +233,8 @@ export function aiProviderFields(updateProvider) {
     return {...p, models: [], picks: new Map(), saved, legacy: legacyModelPref(p, saved)};
   });
   const available = providers.filter(p => !p.unavailable);
+  const probes = available.filter(p => p.autoDiscover);
+  const invalidLocal = providers.find(p => p.id === "local" && p.unavailable);
   const preferred = preference("provider") || state.jobs.preferredProvider;
   let provider = available.find(p => p.id === preferred) || available[0];
   let selected, back, refreshPanel, chosen = false;
@@ -300,13 +309,29 @@ export function aiProviderFields(updateProvider) {
       feedback.textContent = ["No AI provider is available.", ...providers.map(p => p.unavailable)].join(" ");
       return;
     }
-    if (provider.loading) feedback.textContent = "Loading models from " + provider.name + "…";
-    if (provider.error) showError(feedback, provider);
+    const probing = Boolean(provider.autoDiscover && !provider.models.length && probes.some(p => p.loading));
+    if (probing) {
+      feedback.textContent = "Looking for local models…";
+    } else if (provider.autoDiscover && probes.every(p => p.error)) {
+      const hint = probes.find(p => !p.emptyCatalog)?.error || invalidLocal?.unavailable ||
+        "No local chat models found. Start Ollama or LM Studio and install a chat model.";
+      feedback.replaceChildren(hint + " ", button("Retry", "quiet", () => {
+        for (const p of probes) {
+          p.error = "";
+          p.emptyCatalog = false;
+        }
+        discover();
+      }));
+    } else if (provider.loading && !provider.models.length) {
+      feedback.textContent = "Loading models from " + provider.name + "…";
+    } else if (provider.error) {
+      showError(feedback, provider);
+    }
     selected = selection();
     const name = selected?.name || "Choose a model";
     model.value = selected?.id || "";
     model.title = (model.value || name) + " · " + provider.name;
-    model.setAttribute("aria-busy", String(Boolean(provider.loading)));
+    model.setAttribute("aria-busy", String(Boolean((provider.loading && !provider.models.length) || probing)));
     const description = [name, provider.name, authLabel(provider.auth), provider.picks.get(selected)];
     model.setAttribute("aria-description", description.filter(Boolean).join(" · "));
     model.replaceChildren(element("span", "model-name", name), source(provider));
@@ -334,26 +359,31 @@ export function aiProviderFields(updateProvider) {
   function showError(container, p) {
     container.replaceChildren(p.error + " ", button("Retry", "quiet", () => {
       p.error = "";
+      p.emptyCatalog = false;
       discover(p);
     }));
   }
 
-  // Load the active tool with the form. Opening the picker requests the rest
-  // independently. Only the active catalog can affect the review button.
-  async function discover(target) {
+  // Load the active tool with the form. When a local server is the default,
+  // probe both in parallel so a missing Ollama installation can't hide LM Studio.
+  // Opening the picker requests all other catalogs independently.
+  async function discover(target, refresh = false) {
     if (!state.session.review) return;
     if (!target && syncActiveProvider()) {
       renderSelection();
       updateProvider();
     }
+    if (!target && provider?.autoDiscover) {
+      for (const candidate of probes) if (candidate !== provider) discover(candidate, refresh);
+    }
     const p = target || provider;
-    if (!p || p.unavailable || p.loading || p.models.length || p.error) return;
+    if (!p || p.unavailable || p.loading || ((p.models.length || p.error) && !refresh)) return;
     const epoch = state.session.epoch;
     p.loading = true;
-    if (p === provider) renderSelection();
+    if ((p === provider && !p.models.length) || (p.autoDiscover && provider?.autoDiscover && !provider.models.length)) renderSelection();
     refreshPanel?.(p);
     try {
-      const models = await modelsForProvider(p.id);
+      const models = await modelsForProvider(p.id, refresh);
       if (epoch !== state.session.epoch || !state.session.review) return;
       if (model.disabled) {
         if (p === provider) {
@@ -362,6 +392,8 @@ export function aiProviderFields(updateProvider) {
         }
         return;
       }
+      p.error = "";
+      p.emptyCatalog = false;
       p.models = models;
       p.picks = modelShortlist(p.id, models);
       if (!chosen) {
@@ -396,8 +428,13 @@ export function aiProviderFields(updateProvider) {
         }
         return;
       }
+      p.models = [];
+      p.picks = new Map();
+      p.emptyCatalog = Boolean(error.emptyCatalog);
       p.error = "Couldn’t load the model list.";
-      if (error.message.includes("authentication failed")) {
+      if (p.auth === "Local server") {
+        p.error = error.message;
+      } else if (error.message.includes("authentication failed")) {
         p.error = p.auth === "API key" ? "Check your API key and model access." : "Sign in to " + p.name + " to see its models.";
       } else if (/sign in|login|OPENAI_API_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY|CURSOR_API_KEY|CODEX_HOME/i.test(error.message)) {
         p.error = error.message;
@@ -409,7 +446,13 @@ export function aiProviderFields(updateProvider) {
     } finally {
       p.loading = false;
     }
-    if (p === provider) {
+    // A user-selected server stays selected even if its catalog is offline.
+    // Only an implicit default may switch to a different detected local server.
+    if (p.autoDiscover && provider?.autoDiscover && provider.error && !chosen &&
+        provider.id !== preferred && !provider.saved && !provider.legacy) {
+      provider = probes.find(item => item.models.length) || provider;
+    }
+    if (p === provider || (p.autoDiscover && provider?.autoDiscover)) {
       renderSelection();
       updateProvider();
     } else if (!target && !chosen && provider && controls.isConnected) {
@@ -445,11 +488,13 @@ export function aiProviderFields(updateProvider) {
     return button("Custom model ID…", "model-link model-custom", () => showCustom(p || provider, search?.value));
   }
 
-  function directCatalog() {
-    return available.length === 1 && provider.models.length && !provider.picks.size;
+  function directCatalog(target = provider) {
+    return target === provider && provider.models.length && !provider.picks.size &&
+      available.every(p => p === provider || (p.autoDiscover && p.error));
   }
 
   function showChoices() {
+    if (directCatalog()) return showCatalog(provider);
     back = null;
     const groups = element("div", "model-groups");
     const browse = button("Browse by provider", "model-link model-browse", () => showProviders(provider));
@@ -463,15 +508,20 @@ export function aiProviderFields(updateProvider) {
       groups.append(section);
     }
     refreshPanel = () => {
-      if (directCatalog()) return showCatalog(provider);
+      if (directCatalog() && !groups.querySelector(".model-option")) return showCatalog(provider);
       const focus = document.activeElement;
       const restore = groups.contains(focus);
       groups.replaceChildren();
       const hasPicks = available.some(p => p.picks.size);
-      const loading = available.some(p => p.loading);
-      const fallback = !hasPicks && !loading
-        ? available.filter(p => p.models.length).map(p => [p, p.models[0]])
-        : [];
+      const loading = available.some(p => p.loading && !p.error && !p.models.length);
+      const fallback = [];
+      for (const p of available) {
+        if (p.auth === "Local server") {
+          for (const item of p.models) fallback.push([p, item]);
+        } else if (!hasPicks && !loading && p.models.length) {
+          fallback.push([p, p.models[0]]);
+        }
+      }
       const inFallback = selected && fallback.some(([p, item]) => p === provider && item === selected);
       if (selected && !provider.picks.has(selected) && !inFallback) group("Selected", [option(provider, selected)]);
       if (hasPicks) {
@@ -482,7 +532,8 @@ export function aiProviderFields(updateProvider) {
           }
           group(tier, rows);
         }
-      } else if (fallback.length) {
+      }
+      if (fallback.length) {
         group("Available", fallback.map(([p, item]) => option(p, item)));
       }
       if (loading) groups.append(element("div", "model-heading", "Loading models…"));
@@ -509,7 +560,7 @@ export function aiProviderFields(updateProvider) {
 
   function showProviders(focus, query) {
     showPanel("Browse by provider", () => {
-      if (query !== undefined) {
+      if (query !== undefined && directCatalog(focus)) {
         showCatalog(focus, query);
         menu.querySelector(".model-browse")?.focus({preventScroll: true});
       } else {
@@ -518,7 +569,7 @@ export function aiProviderFields(updateProvider) {
     });
     const rows = new Map();
     refreshPanel = p => {
-      const count = p.loading ? "Loading models…" : p.error ? "Models unavailable" : numberOf(p.models.length, "model");
+      const count = p.loading && !p.models.length ? "Loading models…" : p.error ? "Models unavailable" : numberOf(p.models.length, "model");
       const entry = rows.get(p);
       if (entry) entry.detail.textContent = p.unavailable || [count, authLabel(p.auth)].filter(Boolean).join(" · ");
       for (const [item, {row}] of rows) row.setAttribute("aria-current", String(item === provider));
@@ -539,7 +590,8 @@ export function aiProviderFields(updateProvider) {
   }
 
   function showCatalog(p, query = "") {
-    if (directCatalog()) {
+    const direct = directCatalog(p);
+    if (direct) {
       back = null;
       menu.replaceChildren();
     } else {
@@ -557,36 +609,57 @@ export function aiProviderFields(updateProvider) {
     wrapper.append(search);
     const list = element("div", "model-results");
     const status = element("div", "model-status");
-    function filter() {
+    function filter(resetScroll) {
+      const focus = document.activeElement;
+      const restore = list.contains(focus);
       const entries = [...p.models];
       if (!p.requiresModel && !entries.some(m => m.id === "default")) entries.push(cliDefault);
       const q = search.value.trim().toLowerCase();
       const matches = entries.filter(m => m.id.toLowerCase().includes(q) || m.name.toLowerCase().includes(q));
       list.replaceChildren(...matches.map(m => option(p, m, true)));
       if (p.models.length && !matches.length) list.append(element("p", "model-empty", "No matching models. Try a custom model ID."));
-      list.scrollTop = 0;
+      if (resetScroll) list.scrollTop = 0;
+      if (restore) {
+        const row = [...list.querySelectorAll("button")].find(b => b.value === focus.value);
+        (row || search).focus({preventScroll: true});
+      }
     }
-    search.addEventListener("input", filter);
+    search.addEventListener("input", () => refreshCatalog(p, true));
     search.addEventListener("keydown", e => {
       if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
         list.querySelector("button")?.click();
       }
     });
-    refreshPanel = changed => {
+    function refreshCatalog(changed, resetScroll = false) {
+      // A second server may have come online while the user was searching.
+      if (direct && (provider !== p || (!search.value.trim() && available.some(other => other !== p && other.models.length)))) {
+        const active = document.activeElement;
+        const restore = menu.contains(active);
+        showChoices();
+        if (restore) {
+          const row = active?.dataset?.provider
+            ? [...menu.querySelectorAll(".model-option")].find(b => b.dataset.provider === active.dataset.provider && b.value === active.value)
+            : null;
+          (row || firstChoice())?.focus({preventScroll: true});
+        }
+        return;
+      }
       if (changed !== p) {
         for (const row of list.querySelectorAll(".model-option")) {
           row.setAttribute("aria-pressed", String(p === provider && row.value === selected?.id));
         }
         return;
       }
-      status.textContent = p.loading ? "Loading models…" : "";
-      if (p.error) showError(status, p);
-      filter();
-    };
+      if (p.loading && !p.models.length) status.textContent = "Loading models…";
+      else if (p.error) showError(status, p);
+      else status.textContent = "";
+      filter(resetScroll);
+    }
+    refreshPanel = refreshCatalog;
     refreshPanel(p);
     const footer = [element("div", "model-rule")];
-    if (directCatalog() && providers.length > 1) {
+    if (direct && providers.length > 1) {
       footer.push(button("Browse by provider", "model-link model-browse", () => showProviders(p, search.value)));
     }
     footer.push(customButton(p, search));
@@ -696,7 +769,11 @@ export function aiProviderFields(updateProvider) {
       renderSelection();
       updateProvider();
     }
-    for (const p of available) discover(p);
+    for (const p of available) {
+      // Local servers can start after the review form was opened. Keep prior
+      // errors while re-probing so the open picker does not flicker or steal focus.
+      discover(p, p.auth === "Local server");
+    }
     showChoices();
     firstChoice().autofocus = true;
     if (!CSS.supports("position-area", "bottom span-right")) {
