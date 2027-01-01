@@ -6,15 +6,31 @@
 [![Build Status](https://github.com/henvic/vendorseal/workflows/Tests/badge.svg)](https://github.com/henvic/vendorseal/actions?query=workflow%3ATests)
 [![Coverage Status](https://coveralls.io/repos/henvic/vendorseal/badge.svg)](https://coveralls.io/r/henvic/vendorseal)
 
-vendorseal helps you review Go dependency changes for vendored and non-vendored
-modules and workspaces in a local browser UI or in CI, with optional AI-assisted
-reviews:
+vendorseal helps you review Go modules updates with AI and your own eyes.
+Inspect diffs and investigate findings in your browser, or scan changes in CI.
+
+Go uses `go.sum` to verify the integrity of downloaded modules. Even when
+the checksum matches, an update can introduce malicious code, unexpected
+behavior, or subtle API changes.
+
+vendorseal works **with or without vendored modules**. Without `vendor/`, Go uses its module cache and follows your
+`GOPROXY` settings for downloads.
 
 ```sh
 vendorseal
 vendorseal -range origin/main...HEAD
-vendorseal scan --range origin/main...HEAD --provider openai --model <model>
+vendorseal scan --range origin/main...upgrade-pgtools --provider gemini --model gemini-4-neon
 ```
+
+Review a Go module upgrade with AI agents and verify the findings in the diff.
+
+https://github.com/user-attachments/assets/717e7c16-4756-4e6c-90a0-9790dafb020e
+
+Run `vendorseal scan` from your terminal with a local model in Ollama.
+
+https://github.com/user-attachments/assets/7cc70eb4-6528-4dd2-b0a0-2bc60f2b4145
+
+[Watch the terminal recording on asciinema](https://asciinema.org/a/1277783).
 
 ## Installation
 

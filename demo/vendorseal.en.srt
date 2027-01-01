@@ -1,0 +1,166 @@
+1
+00:00:00,250 --> 00:00:03,980
+Understand what’s changed in
+the Go modules you rely on.
+
+2
+00:00:04,300 --> 00:00:08,850
+Review the code with AI
+to spot signs of supply chain attacks,
+
+3
+00:00:08,910 --> 00:00:10,480
+unexpected behavior,
+
+4
+00:00:10,520 --> 00:00:13,320
+and even subtle API changes
+
+5
+00:00:13,360 --> 00:00:15,940
+that could cause problems
+your tests might miss.
+
+6
+00:00:16,410 --> 00:00:20,540
+In this project, I’ll upgrade
+the pgtools module and x/net,
+
+7
+00:00:20,603 --> 00:00:22,000
+then run vendorseal.
+
+8
+00:00:22,548 --> 00:00:23,952
+We can focus on the changes,
+
+9
+00:00:23,987 --> 00:00:26,802
+or browse the code in every module.
+
+10
+00:00:27,429 --> 00:00:30,921
+In pgtools, let’s open
+the new file, quick.go.
+
+11
+00:00:31,339 --> 00:00:34,831
+This helper sets up
+a Postgres database for tests.
+
+12
+00:00:35,330 --> 00:00:38,040
+Could two independent tests
+running in parallel
+
+13
+00:00:38,084 --> 00:00:40,280
+drop each other’s test database?
+
+14
+00:00:40,939 --> 00:00:45,061
+For the AI review,
+I’ll select pgtools and x/text.
+
+15
+00:00:45,450 --> 00:00:48,020
+That’s four files across two modules.
+
+16
+00:00:48,470 --> 00:00:51,300
+You can run reviews against local models.
+
+17
+00:00:51,899 --> 00:00:54,161
+I’ll use Codex for this review.
+
+18
+00:00:55,670 --> 00:00:59,370
+Under Agents, you can follow
+both reviews as they run.
+
+19
+00:00:59,940 --> 00:01:02,925
+Codex found three issues in pgtools.
+
+20
+00:01:02,970 --> 00:01:04,710
+Let’s compare them with our note.
+
+21
+00:01:05,230 --> 00:01:07,056
+Look at these two test names.
+
+22
+00:01:07,100 --> 00:01:08,950
+Only one has a hyphen.
+
+23
+00:01:09,390 --> 00:01:11,285
+pgtools strips the hyphen,
+
+24
+00:01:11,330 --> 00:01:13,930
+so both tests get the same database name.
+
+25
+00:01:14,370 --> 00:01:16,120
+I’ll leave that finding open.
+
+26
+00:01:16,740 --> 00:01:19,635
+In x/text, I have a different question.
+
+27
+00:01:19,680 --> 00:01:22,880
+Are hyphens and underscores
+counted together?
+
+28
+00:01:23,330 --> 00:01:27,280
+Line 171 adds both counts
+before checking the limit.
+
+29
+00:01:27,700 --> 00:01:29,935
+Once you’ve verified the change is sound,
+
+30
+00:01:29,978 --> 00:01:31,730
+click Resolve on the note.
+
+31
+00:01:32,340 --> 00:01:35,120
+vendorseal integrates
+with Google’s Capslock.
+
+32
+00:01:35,440 --> 00:01:38,490
+Where does pgtools get
+its connection settings?
+
+33
+00:01:38,810 --> 00:01:42,030
+Click pgx.Connect and expand the call path.
+
+34
+00:01:42,260 --> 00:01:45,440
+Here’s how pgx reads settings
+from the environment.
+
+35
+00:01:45,870 --> 00:01:50,080
+In this earlier scan, govulncheck
+shows the fix for x/net.
+
+36
+00:01:50,730 --> 00:01:53,295
+Back in Findings, click Export review,
+
+37
+00:01:53,339 --> 00:01:55,840
+then Copy Markdown for your pull request.
+
+38
+00:01:56,620 --> 00:01:58,120
+Try vendorseal.
