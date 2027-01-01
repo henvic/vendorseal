@@ -54,7 +54,16 @@ Projects without vendor/ use temporary dependency snapshots.
     	print the vendorseal version and exit
 ```
 
-Run `vendorseal scan -help` for CI scan flags.
+## Scanning from the command line
+
+`vendorseal scan` prints findings as each batch finishes and ends with a
+summary. Add `--debug` to see per-batch progress on stderr.
+
+```sh
+vendorseal scan --provider ollama --model qwen2.5-coder:14b --format jsonl
+```
+
+Run `vendorseal scan -help` for all scan flags.
 
 ## Optional analyzers
 

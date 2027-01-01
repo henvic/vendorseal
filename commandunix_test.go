@@ -9,8 +9,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"os/exec"
@@ -22,6 +24,83 @@ import (
 
 	"github.com/henvic/vendorseal/internal/testrepo"
 )
+
+func TestScanInterrupt(t *testing.T) {
+	if flag.Arg(0) == "scan" {
+		os.Args = append(os.Args[:1], flag.Args()...)
+		main()
+		return
+	}
+	t.Parallel()
+	dir, base := scanFixture(t)
+	for _, format := range []string{"text", "jsonl"} {
+		t.Run(format, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			started := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				body, err := io.ReadAll(r.Body)
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				if strings.Contains(string(body), "a.example/lib/a.go") {
+					io.WriteString(w, firstReview)
+					return
+				}
+				close(started)
+				select {
+				case <-r.Context().Done():
+				case <-ctx.Done():
+				}
+			}))
+			defer server.Close()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestScanInterrupt$", "--", "scan", "--base", base,
+				"--provider", "local", "--model", "test", "--format", format, "--fail-on-red-flags", dir)
+			cmd.Env = append(cmd.Environ(), "VENDORSEAL_LOCAL_URL="+server.URL, "VENDORSEAL_LOCAL_API_KEY=")
+			var out, diag strings.Builder
+			cmd.Stdout, cmd.Stderr = &out, &diag
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-started:
+				if err := cmd.Process.Signal(os.Interrupt); err != nil {
+					t.Error(err)
+					cancel()
+				}
+			case <-ctx.Done():
+				t.Error("second review did not start")
+			}
+			err := cmd.Wait()
+			wantDiag := ""
+			if format == "jsonl" {
+				wantDiag = "\nScan interrupted.\n"
+			}
+			if ctx.Err() != nil || cmd.ProcessState.ExitCode() != 130 || strings.Count(out.String(), "First finding.") != 1 ||
+				diag.String() != wantDiag {
+				t.Fatalf("interrupted scan: %v, stdout=%s, stderr=%s", err, &out, &diag)
+			}
+			if format == "text" {
+				if !strings.HasSuffix(out.String(), "\nScan interrupted.\nFiles: 2 changed, 1 reviewed, 0 excluded\nFindings: 1 · Red flags: 1\n") {
+					t.Fatalf("interrupted text summary: %s", &out)
+				}
+				return
+			}
+			lines := strings.Split(out.String(), "\n")
+			var summary struct {
+				Type         string
+				FindingCount int
+				scanSummary
+			}
+			if len(lines) != 3 || !json.Valid([]byte(lines[0])) || json.Unmarshal([]byte(lines[1]), &summary) != nil ||
+				summary.Type != "summary" || summary.Reviewed != 1 || summary.FindingCount != 1 ||
+				summary.RedFlags != 1 || summary.Error != "scan interrupted" {
+				t.Fatalf("interrupted JSONL: %s", &out)
+			}
+		})
+	}
+}
 
 func TestWebSignals(t *testing.T) {
 	if flag.Arg(0) == "serve" {
@@ -88,7 +167,6 @@ func TestWebSignals(t *testing.T) {
 					t.Fatalf("expected %q on stderr, got %q (%v)", want, scanner.Text(), scanner.Err())
 				}
 			}
-			expectStatus("Preparing dependency comparison")
 			if !tc.noBrowser {
 				expectStatus("Opening browser")
 			}
@@ -286,6 +364,7 @@ func TestSnapshotProcessCleanup(t *testing.T) {
 				if name == "terminate" {
 					sig = syscall.SIGTERM
 				}
+				wantExit = 128 + int(sig)
 				if err := cmd.Process.Signal(sig); err != nil {
 					t.Fatal(err)
 				}

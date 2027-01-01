@@ -25,6 +25,12 @@ func main() {
 	err := run(os.Args[1:], os.Stdout, os.Stderr)
 	finishPipe(err)
 	if err != nil {
+		switch err {
+		case errScanInterrupted:
+			os.Exit(128 + int(syscall.SIGINT))
+		case errScanTerminated:
+			os.Exit(128 + int(syscall.SIGTERM))
+		}
 		fmt.Fprintln(os.Stderr, "vendorseal:", strings.ReplaceAll(display.Diagnostic(err.Error()), "\n", "\n  "))
 		if _, ok := errors.AsType[usageError](err); ok {
 			os.Exit(2)
@@ -99,7 +105,7 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 	case "scan":
 		flags.StringVar(&ci.Provider, "provider", "", "AI provider: codex (openai), claude (anthropic), agy (gemini), agent, ollama, lmstudio, or local (required)")
 		flags.StringVar(&ci.Model, "model", "", "model ID to request from the provider (required)")
-		flags.StringVar(&ci.format, "format", "text", "report format: text, json, or markdown")
+		flags.StringVar(&ci.format, "format", "text", "report format: text, jsonl (streaming), json, or markdown")
 		flags.Func("include-module", "include module paths matching any supplied Go `regexp` (repeatable)", ci.include.add)
 		flags.Func("exclude-module", "skip module paths matching any supplied Go `regexp` (repeatable, takes precedence)", ci.exclude.add)
 		flags.BoolVar(&ci.allowCLI, "allow-cli", false, "allow invoking a local provider CLI when no direct API key is configured, or for Cursor Agent")
@@ -115,6 +121,7 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 		case "scan":
 			fmt.Fprintln(stderr, "Usage: vendorseal scan --provider <provider> --model <model> [flags] [directory]")
 			fmt.Fprintln(stderr, "Review changed dependency files and write a CI report to stdout.")
+			fmt.Fprintln(stderr, "Text and JSONL stream findings as batches finish. JSONL ends with a summary. Use --debug for batch progress on stderr.")
 			fmt.Fprintln(stderr, "Ollama and LM Studio use loopback ports 11434 and 1234. The local provider uses VENDORSEAL_LOCAL_URL (default "+ai.DefaultLocalURL+").")
 		default:
 			fmt.Fprintln(stderr, "Usage: vendorseal [flags] [directory]")
@@ -167,17 +174,24 @@ func runWithEnv(args []string, env processEnv, out, stderr io.Writer) (err error
 		}
 		logger = slog.New(slog.NewTextHandler(logOut, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// Keep the two signals distinguishable for the scan exit status.
+	term, stopTerm := signal.NotifyContext(context.Background(), syscall.SIGTERM)
+	defer stopTerm()
+	ctx, stop := signal.NotifyContext(term, os.Interrupt)
 	defer stop()
 	// A second signal can still force an exit during shutdown.
+	context.AfterFunc(term, stopTerm)
 	context.AfterFunc(ctx, stop)
 	if command == "scan" {
 		ci.env = env.review
 		ci.client = client
 		ci.logger = logger
-		return ci.run(ctx, flags.Arg(0), *base, *revRange, *module, out, stderr)
+		err := ci.run(ctx, flags.Arg(0), *base, *revRange, *module, out, stderr)
+		if err == errScanInterrupted && term.Err() != nil {
+			return errScanTerminated
+		}
+		return err
 	}
-	fmt.Fprintln(stderr, "Preparing dependency comparison…")
 	err = webui.Run(ctx, flags.Arg(0), webui.Options{
 		Base: *base, Range: *revRange, Module: *module, Target: target, Port: port, NoBrowser: noBrowser,
 		SkipCapslock: skip.capslock, SkipGovulncheck: skip.govulncheck,

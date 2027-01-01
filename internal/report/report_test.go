@@ -304,8 +304,8 @@ func TestFormatScanMarkdown(t *testing.T) {
 		Reviewed:       10,
 		Excluded:       []ExcludedFile{{Path: "vendor/example.org/auth/blob.bin", Reason: "binary file"}},
 		Findings: []ScanFinding{
-			{Location: "vendor/example.org/transport/client.go:86 (new)", Author: "Codex gpt-6.3-astra", Text: "Timeout removed when `a < b` @dev"},
-			{Location: "vendor/example.org/auth/token.go:42-48 (new)", Author: "Codex gpt-6.3-astra", Text: "Accepts expired token\n---\n</details>", RedFlag: true},
+			{Location: "vendor/example.org/transport/client.go:86", Author: "Codex gpt-6.3-astra", Text: "Timeout removed when `a < b` @dev"},
+			{Location: "vendor/example.org/auth/token.go:42-48", Author: "Codex gpt-6.3-astra", Text: "Accepts expired token\n---\n</details>", RedFlag: true},
 		},
 	})
 	for _, want := range []string{
@@ -318,7 +318,7 @@ func TestFormatScanMarkdown(t *testing.T) {
 		"### Red flags (1)",
 		"### Findings (1)",
 		"### Excluded files (1)",
-		"`vendor/example.org/auth/token.go:42-48 (new)` · Codex gpt-6.3-astra",
+		"`vendor/example.org/auth/token.go:42-48` · Codex gpt-6.3-astra",
 		"> \\---",
 		"> &lt;/details&gt;",
 		"Timeout removed when `a < b` &#64;dev",

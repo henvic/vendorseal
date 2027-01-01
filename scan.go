@@ -22,6 +22,12 @@ import (
 // --fail-on-red-flags, exiting with status 3.
 var errScanRedFlags = errors.New("scan reported red flags")
 
+// These signal exits have already been reported with the partial results.
+var (
+	errScanInterrupted = errors.New("scan interrupted")
+	errScanTerminated  = errors.New("scan terminated")
+)
+
 // scanOptions holds flag values and runtime dependencies for the scan subcommand.
 type scanOptions struct {
 	ai.Options
@@ -90,8 +96,8 @@ type scanModuleVersion struct {
 	After  string `json:"after,omitempty"`
 }
 
-// scanReport holds the complete outcome of a CI dependency scan for JSON, text, or Markdown output.
-type scanReport struct {
+// scanSummary is shared by the JSON report and the final JSONL record.
+type scanSummary struct {
 	Provider       string              `json:"provider"`
 	Model          string              `json:"model"`
 	DryRun         bool                `json:"dryRun"`
@@ -105,9 +111,24 @@ type scanReport struct {
 	Batches        int                 `json:"batches"`
 	InputBytes     int64               `json:"inputBytes"`
 	Excluded       []scanExclusion     `json:"excluded"`
-	Findings       []scanFinding       `json:"findings"`
 	RedFlags       int                 `json:"redFlags"`
 	Error          string              `json:"error,omitempty"`
+}
+
+// scanReport retains the findings for formats that need a complete document.
+type scanReport struct {
+	scanSummary
+	Findings []scanFinding `json:"findings"`
+}
+
+// scanRun keeps the output and counters for one scan. Streaming formats only
+// retain the findings in the current batch.
+type scanRun struct {
+	scanReport
+	opts         scanOptions
+	out          *bufio.Writer
+	stderr       io.Writer
+	findingCount int
 }
 
 // scanExclusion records a changed file omitted from AI review and why it was skipped.
@@ -139,11 +160,15 @@ func (s scanOptions) run(ctx context.Context, dir, base, revRange, module string
 	if err := s.Validate(); err != nil {
 		return usageError{err}
 	}
-	if s.format != "json" && s.format != "text" && s.format != "markdown" {
-		return usageError{errors.New("--format must be text, json, or markdown")}
+	if s.format != "json" && s.format != "jsonl" && s.format != "text" && s.format != "markdown" {
+		return usageError{errors.New("--format must be text, jsonl, json, or markdown")}
 	}
-	report := scanReport{Provider: s.Provider, Model: s.Model, DryRun: s.dryRun,
-		MatchedModules: []string{}, Excluded: []scanExclusion{}, Findings: []scanFinding{}}
+	report := scanRun{opts: s, out: bufio.NewWriter(out), stderr: stderr}
+	report.scanSummary = scanSummary{
+		Provider: s.Provider, Model: s.Model, DryRun: s.dryRun,
+		MatchedModules: []string{}, Excluded: []scanExclusion{},
+	}
+	report.Findings = []scanFinding{}
 	s.log().Debug("starting scan",
 		slog.String("provider", s.Provider),
 		slog.String("model", display.Text(s.Model)),
@@ -151,9 +176,7 @@ func (s scanOptions) run(ctx context.Context, dir, base, revRange, module string
 		slog.Bool("dry_run", s.dryRun),
 		slog.Bool("api_only", s.APIOnly),
 	)
-	if !s.dryRun && stderr != nil {
-		fmt.Fprintln(stderr, "Preparing dependency comparison…")
-	}
+	var closeErr error
 	r, err := review.Open(ctx, dir, review.Options{Base: base, Range: revRange, Env: s.env})
 	if err == nil {
 		comp := r.Comparison()
@@ -166,13 +189,21 @@ func (s scanOptions) run(ctx context.Context, dir, base, revRange, module string
 			TargetCommit: comp.TargetCommit,
 			Module:       module,
 		}
-		err = report.scan(ctx, r, module, s, stderr)
-		err = errors.Join(err, r.Close())
+		err = report.scan(ctx, r, module)
+		closeErr = r.Close()
+		if writeErr := report.out.Flush(); writeErr != nil {
+			// A failed output stream cannot receive a partial report.
+			return errors.Join(writeErr, closeErr)
+		}
 	}
-	if err != nil {
-		report.Error = err.Error()
+	// A canceled Git or Go command may return a subprocess exit error.
+	// Keep any snapshot cleanup failure visible even after an interrupt.
+	if closeErr != nil {
+		err = errors.Join(err, closeErr)
+	} else if err != nil && ctx.Err() == context.Canceled {
+		err = errScanInterrupted
 	}
-	if writeErr := report.write(out, s.format); writeErr != nil {
+	if writeErr := report.finish(err); writeErr != nil {
 		return errors.Join(err, writeErr)
 	}
 	if err == nil && s.failOnRedFlags && report.RedFlags > 0 {
@@ -183,7 +214,8 @@ func (s scanOptions) run(ctx context.Context, dir, base, revRange, module string
 
 // scan filters changed dependency modules, batches eligible files for AI review,
 // records excluded inputs, and populates report.
-func (report *scanReport) scan(ctx context.Context, r *review.Session, module string, opts scanOptions, stderr io.Writer) error {
+func (report *scanRun) scan(ctx context.Context, r *review.Session, module string) error {
+	opts := report.opts
 	var ids []int
 	var lastModule string
 	var selected bool
@@ -211,6 +243,12 @@ func (report *scanReport) scan(ctx context.Context, r *review.Session, module st
 		}
 	}
 	report.Changed = len(ids)
+	if opts.format == "text" && !opts.dryRun {
+		fmt.Fprintf(report.out, "Comparison: %s\n", report.Comparison.text())
+		if err := report.out.Flush(); err != nil {
+			return err
+		}
+	}
 	batch := opts.aiClient().NewBatch(opts.Provider)
 	batchNum := 0
 	for _, id := range ids {
@@ -230,25 +268,26 @@ func (report *scanReport) scan(ctx context.Context, r *review.Session, module st
 		report.Eligible++
 		if full.Len() > 0 {
 			batchNum++
-			if err := report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, batchNum, full, stderr); err != nil {
+			if err := report.batch(ctx, r, batchNum, full); err != nil {
 				return err
 			}
 		}
 	}
 	if batch.Len() > 0 {
 		batchNum++
-		return report.batch(ctx, r, opts.aiClient(), opts.log(), opts.Options, batchNum, batch, stderr)
+		return report.batch(ctx, r, batchNum, batch)
 	}
 	return ctx.Err()
 }
 
 // batch accounts for b in report and, unless running in dry-run mode, sends b
 // to client, revalidates the reviewed files, and records any findings.
-func (report *scanReport) batch(ctx context.Context, r *review.Session, client *ai.Client, log *slog.Logger, opts ai.Options, batchNum int, b ai.Batch, stderr io.Writer) error {
+func (report *scanRun) batch(ctx context.Context, r *review.Session, batchNum int, b ai.Batch) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	mod := b.File(0).Change.Module
+	log := report.opts.log()
 	if report.DryRun {
 		requests, promptBytes := b.Plan()
 		report.Batches += requests
@@ -262,14 +301,17 @@ func (report *scanReport) batch(ctx context.Context, r *review.Session, client *
 		)
 		return nil
 	}
-	if stderr != nil {
-		if batchNum == 1 && !opts.APIOnly {
-			if warning := client.CLIAuthWarning(opts.Provider); warning != "" {
-				fmt.Fprintf(stderr, "Warning: %s\n", warning)
-			}
+	client, opts := report.opts.aiClient(), report.opts.Options
+	if batchNum == 1 && !opts.APIOnly && report.stderr != nil {
+		if warning := client.CLIAuthWarning(opts.Provider); warning != "" {
+			fmt.Fprintf(report.stderr, "Warning: %s\n", warning)
 		}
-		fmt.Fprintf(stderr, "Reviewing %s (batch %d, %d files)…\n", display.Text(mod), batchNum, b.Len())
 	}
+	log.Debug("reviewing scan batch",
+		slog.String("module", display.Text(mod)),
+		slog.Int("batch", batchNum),
+		slog.Int("files", b.Len()),
+	)
 	reqCtx := ai.WithRequest(ctx, func(promptBytes int) {
 		report.Batches++
 		report.InputBytes += int64(promptBytes)
@@ -305,19 +347,18 @@ func (report *scanReport) batch(ctx context.Context, r *review.Session, client *
 			if n.Old {
 				side = "old"
 			}
-			if n.RedFlag {
-				report.RedFlags++
-			}
 			findingModel := model
 			if review.ValidModel(n.Model) {
 				findingModel = n.Model
 			}
-			report.Findings = append(report.Findings, scanFinding{Assessment: n.Assessment, Path: f.Change.Path, Module: f.Change.Module,
-				Side: side, Start: n.Start, End: n.End, Comment: n.Comment, Model: findingModel})
+			if err := report.record(scanFinding{Assessment: n.Assessment, Path: f.Change.Path, Module: f.Change.Module,
+				Side: side, Start: n.Start, End: n.End, Comment: n.Comment, Model: findingModel}); err != nil {
+				return err
+			}
 		}
 	}
 	report.Reviewed += b.Len()
-	return nil
+	return report.out.Flush()
 }
 
 // text formats the comparison as a single-line summary for plain-text scan output.
@@ -359,6 +400,18 @@ func formatVersionDelta(before, after string) string {
 	}
 }
 
+// location marks a finding's line range only when it refers to the old revision.
+func (f scanFinding) location() string {
+	loc := fmt.Sprintf("%s:%d", display.Text(f.Path), f.Start)
+	if f.Start != f.End {
+		loc += fmt.Sprintf("-%d", f.End)
+	}
+	if f.Side == "old" {
+		loc += " (old)"
+	}
+	return loc
+}
+
 // markdown renders report as sanitized GitHub-flavored Markdown.
 func (report *scanReport) markdown() string {
 	in := reportpkg.ScanMarkdownInput{
@@ -397,16 +450,9 @@ func (report *scanReport) markdown() string {
 		in.Excluded = append(in.Excluded, reportpkg.ExcludedFile{Path: display.Text(ex.Path), Reason: display.Text(ex.Reason)})
 	}
 	for _, f := range report.Findings {
-		loc := fmt.Sprintf("%s:%d", display.Text(f.Path), f.Start)
-		if f.Start != f.End {
-			loc = fmt.Sprintf("%s:%d-%d", display.Text(f.Path), f.Start, f.End)
-		}
-		if f.Side != "" {
-			loc += " (" + display.Text(f.Side) + ")"
-		}
 		model := display.Text(cmp.Or(f.Model, report.Model))
 		in.Findings = append(in.Findings, reportpkg.ScanFinding{
-			Location: loc,
+			Location: f.location(),
 			Author:   reportpkg.FormatAuthor(ai.ProviderName(report.Provider), model, false),
 			Text:     reportpkg.FormatNoteText(cmp.Or(report.Provider, "ai"), display.Multiline(f.Comment), display.Multiline(f.Evidence), display.Multiline(f.Check)),
 			RedFlag:  f.RedFlag,
@@ -415,16 +461,64 @@ func (report *scanReport) markdown() string {
 	return reportpkg.FormatScanMarkdown(in)
 }
 
-// write serializes report to out in json, markdown, or plain-text format.
-func (report *scanReport) write(out io.Writer, format string) error {
-	switch format {
-	case "json":
-		return json.NewEncoder(out).Encode(report)
-	case "markdown":
-		_, err := io.WriteString(out, report.markdown())
-		return err
+// record publishes a validated finding or saves it for the final document.
+func (report *scanRun) record(f scanFinding) error {
+	report.findingCount++
+	if f.RedFlag {
+		report.RedFlags++
 	}
-	w := bufio.NewWriter(out)
+	switch report.opts.format {
+	case "text":
+		f.writeText(report.out)
+	case "jsonl":
+		return json.NewEncoder(report.out).Encode(struct {
+			Type string `json:"type"`
+			scanFinding
+		}{"finding", f})
+	default:
+		report.Findings = append(report.Findings, f)
+	}
+	return nil
+}
+
+// finish emits the summary once, including partial results on failure.
+func (report *scanRun) finish(scanErr error) error {
+	w := report.out
+	if scanErr != nil {
+		report.Error = scanErr.Error()
+	}
+	if scanErr == errScanInterrupted && report.opts.format != "text" && report.stderr != nil {
+		fmt.Fprintln(report.stderr, "\nScan interrupted.")
+	}
+	switch report.opts.format {
+	case "json":
+		if err := json.NewEncoder(w).Encode(report.scanReport); err != nil {
+			return err
+		}
+	case "jsonl":
+		if err := json.NewEncoder(w).Encode(struct {
+			Type string `json:"type"`
+			scanSummary
+			FindingCount int `json:"findingCount"`
+		}{"summary", report.scanSummary, report.findingCount}); err != nil {
+			return err
+		}
+	case "markdown":
+		w.WriteString(report.markdown())
+	case "text":
+		// Keep redirected reports self-contained even if a scan stopped early.
+		if scanErr == errScanInterrupted {
+			fmt.Fprintln(w, "\nScan interrupted.")
+		} else if scanErr != nil {
+			fmt.Fprintf(w, "Scan failed: %s\n", display.Text(report.Error))
+		}
+		report.writeTextSummary(w, report.findingCount)
+	}
+	return w.Flush()
+}
+
+// writeTextSummary prints the plan for a dry run or totals for the completed batches.
+func (report *scanSummary) writeTextSummary(w io.Writer, findings int) {
 	if report.DryRun {
 		fmt.Fprintln(w, "Dry run")
 		if report.Comparison != nil {
@@ -432,12 +526,6 @@ func (report *scanReport) write(out io.Writer, format string) error {
 		}
 		fmt.Fprintf(w, "Files: %d changed, %d eligible, %d excluded\nPlanned requests: %d\nInput bytes: %d\n",
 			report.Changed, report.Eligible, len(report.Excluded), report.Batches, report.InputBytes)
-	} else {
-		if report.Comparison != nil {
-			fmt.Fprintf(w, "Comparison: %s\n", report.Comparison.text())
-		}
-		fmt.Fprintf(w, "Files: %d changed, %d reviewed, %d excluded\nFindings: %d · Red flags: %d\n",
-			report.Changed, report.Reviewed, len(report.Excluded), len(report.Findings), report.RedFlags)
 	}
 	if report.Error == "" && report.ChangedModules == 0 {
 		fmt.Fprintln(w, "No dependency modules changed.")
@@ -460,6 +548,14 @@ func (report *scanReport) write(out io.Writer, format string) error {
 	for _, skip := range report.Excluded {
 		fmt.Fprintf(w, "Excluded %s: %s\n", display.Text(skip.Path), display.Text(skip.Reason))
 	}
+	if !report.DryRun {
+		fmt.Fprintf(w, "Files: %d changed, %d reviewed, %d excluded\nFindings: %d · Red flags: %d\n",
+			report.Changed, report.Reviewed, len(report.Excluded), findings, report.RedFlags)
+	}
+}
+
+// writeText formats a single finding, including any supporting evidence and checks.
+func (f scanFinding) writeText(w io.Writer) {
 	writeIndented := func(label, body string) {
 		for i, line := range strings.Split(strings.ReplaceAll(body, "\r\n", "\n"), "\n") {
 			if i == 0 {
@@ -471,30 +567,20 @@ func (report *scanReport) write(out io.Writer, format string) error {
 			}
 		}
 	}
-	for _, f := range report.Findings {
-		if f.RedFlag {
-			fmt.Fprint(w, "[Red flag] ")
-		}
-		fmt.Fprintf(w, "%s:%d", display.Text(f.Path), f.Start)
-		if f.Start != f.End {
-			fmt.Fprintf(w, "-%d", f.End)
-		}
-		fmt.Fprintf(w, " (%s): ", f.Side)
-		for i, line := range strings.Split(strings.ReplaceAll(f.Comment, "\r\n", "\n"), "\n") {
-			if i > 0 && line != "" {
-				fmt.Fprint(w, "  ")
-			}
-			fmt.Fprintln(w, display.Text(line))
-		}
-		if f.Evidence != "" {
-			writeIndented("Evidence", f.Evidence)
-		}
-		if f.Check != "" {
-			writeIndented("Check", f.Check)
-		}
+	fmt.Fprint(w, f.location(), ": ")
+	if f.RedFlag {
+		fmt.Fprint(w, "[Red flag] ")
 	}
-	if report.Error != "" {
-		fmt.Fprintf(w, "Scan failed: %s\n", display.Text(report.Error))
+	for i, line := range strings.Split(strings.ReplaceAll(f.Comment, "\r\n", "\n"), "\n") {
+		if i > 0 && line != "" {
+			fmt.Fprint(w, "  ")
+		}
+		fmt.Fprintln(w, display.Text(line))
 	}
-	return w.Flush()
+	if f.Evidence != "" {
+		writeIndented("Evidence", f.Evidence)
+	}
+	if f.Check != "" {
+		writeIndented("Check", f.Check)
+	}
 }

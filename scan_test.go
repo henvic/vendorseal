@@ -23,6 +23,11 @@ import (
 
 func TestScanFlags(t *testing.T) {
 	t.Parallel()
+	var help bytes.Buffer
+	if err := run([]string{"scan", "--help"}, io.Discard, &help); err != nil ||
+		!strings.Contains(help.String(), "jsonl") || !strings.Contains(help.String(), "--debug") {
+		t.Fatalf("scan help: %v, %s", err, help.String())
+	}
 	for _, args := range [][]string{
 		{}, {"--model", "model"}, {"--provider", "claude"},
 		{"--provider", "missing", "--model", "model"},
@@ -42,17 +47,171 @@ func TestScanFlags(t *testing.T) {
 	}
 }
 
+// Two modules force two requests, even for providers that batch multiple files.
+func scanFixture(t *testing.T) (dir, base string) {
+	t.Helper()
+	dir = testrepo.New(t)
+	testrepo.EnsureModule(t, dir)
+	testrepo.Write(t, dir, "vendor/modules.txt", "# a.example/lib v1.0.0\na.example/lib\n# b.example/lib v1.0.0\nb.example/lib\n")
+	base = testrepo.Tree(t, dir)
+	testrepo.Write(t, dir, "vendor/a.example/lib/a.go", "package a\n")
+	testrepo.Write(t, dir, "vendor/b.example/lib/b.go", "package b\n")
+	return dir, base
+}
+
+const firstReview = `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"findings\":[{\"file\":\"a.example/lib/a.go\",\"side\":\"new\",\"start\":1,\"end\":1,\"comment\":\"First finding.\\nSecond line.\",\"redFlag\":true}]}"}}]}`
+
+type scanWriter func([]byte) (int, error)
+
+func (w scanWriter) Write(p []byte) (int, error) { return w(p) }
+
+func TestScanStreaming(t *testing.T) {
+	t.Parallel()
+	dir, base := scanFixture(t)
+	for _, format := range []string{"text", "jsonl"} {
+		t.Run(format, func(t *testing.T) {
+			var calls atomic.Int32
+			var emitted atomic.Bool
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if calls.Add(1) == 1 {
+					io.WriteString(w, firstReview)
+					return
+				}
+				if !emitted.Load() {
+					t.Error("second review started before the first finding reached stdout")
+				}
+				io.WriteString(w, `{"choices":[{"finish_reason":"stop","message":{"role":"assistant","content":"{\"findings\":[]}"}}]}`)
+			}))
+			defer server.Close()
+			env := processEnv{review: testReviewEnv(), ai: ai.Env{LocalURL: server.URL}}
+			args := []string{"scan", "--base", base, "--provider", "local", "--model", "test", "--fail-on-red-flags", "--format", format}
+			var out, diag bytes.Buffer
+			sink := scanWriter(func(p []byte) (int, error) {
+				if bytes.Contains(p, []byte("First finding.")) {
+					emitted.Store(true)
+				}
+				return out.Write(p)
+			})
+			if err := runWithEnv(append(args, dir), env, sink, &diag); err != errScanRedFlags || calls.Load() != 2 {
+				t.Fatalf("scan: %v, calls=%d, stdout=%s, stderr=%s", err, calls.Load(), &out, &diag)
+			}
+			if diag.Len() != 0 {
+				t.Errorf("unexpected progress: %q", diag.String())
+			}
+			if format == "text" {
+				if !strings.HasPrefix(out.String(), "Comparison: ") ||
+					!strings.HasSuffix(out.String(), "\nvendor/a.example/lib/a.go:1: [Red flag] First finding.\n  Second line.\nFiles: 2 changed, 2 reviewed, 0 excluded\nFindings: 1 · Red flags: 1\n") ||
+					strings.Count(out.String(), "First finding.") != 1 {
+					t.Fatalf("text report: %s", &out)
+				}
+			} else {
+				lines := strings.Split(out.String(), "\n")
+				if len(lines) != 3 || lines[2] != "" {
+					t.Fatalf("expected two JSON lines: %q", out.String())
+				}
+				var f struct {
+					Type string
+					scanFinding
+				}
+				if err := json.Unmarshal([]byte(lines[0]), &f); err != nil || f.Type != "finding" ||
+					f.Path != "vendor/a.example/lib/a.go" || f.Side != "new" || f.Start != 1 || !f.RedFlag ||
+					f.Comment != "First finding.\nSecond line." || f.Model != "test" {
+					t.Fatalf("finding: %v, %s", err, lines[0])
+				}
+				var summary struct {
+					Type string
+					scanSummary
+					FindingCount int
+					Findings     json.RawMessage
+				}
+				if err := json.Unmarshal([]byte(lines[1]), &summary); err != nil || summary.Type != "summary" ||
+					summary.FindingCount != 1 || summary.RedFlags != 1 || summary.Reviewed != 2 ||
+					summary.Error != "" || summary.Findings != nil || summary.Comparison == nil {
+					t.Fatalf("summary: %v, %s", err, lines[1])
+				}
+			}
+
+			// --debug only affects stderr.
+			calls.Store(0)
+			emitted.Store(false)
+			want := out.String()
+			out.Reset()
+			diag.Reset()
+			if err := runWithEnv(append(args, "--debug", dir), env, sink, &diag); err != errScanRedFlags ||
+				out.String() != want || strings.Count(diag.String(), "reviewing scan batch") != 2 ||
+				!strings.Contains(diag.String(), "module=b.example/lib batch=2 files=1") {
+				t.Fatalf("debug scan: %v, stdout=%s, stderr=%s", err, &out, &diag)
+			}
+
+			// Don't start more reviews once the consumer has gone away.
+			calls.Store(0)
+			closed := scanWriter(func(p []byte) (int, error) {
+				if bytes.Contains(p, []byte("First finding.")) {
+					return 0, io.ErrClosedPipe
+				}
+				return len(p), nil
+			})
+			if err := runWithEnv(append(args, dir), env, closed, io.Discard); !errors.Is(err, io.ErrClosedPipe) || calls.Load() != 1 {
+				t.Fatalf("closed output: %v, calls=%d", err, calls.Load())
+			}
+		})
+	}
+}
+
+func TestScanJSONLSummary(t *testing.T) {
+	t.Parallel()
+	dir, base := scanFixture(t)
+	testrepo.Write(t, dir, "vendor/a.example/lib/large.txt", strings.Repeat("x\n", 70000))
+	// No credentials. The live scan must still emit a valid summary on failure.
+	env := processEnv{review: testReviewEnv()}
+	for _, tc := range []struct {
+		flag           string
+		dryRun, failed bool
+	}{
+		{flag: "--dry-run", dryRun: true},
+		{flag: "--exclude-module=.*"},
+		{flag: "--fail-on-red-flags", failed: true},
+	} {
+		var out bytes.Buffer
+		args := []string{"scan", "--base", base, "--provider", "codex", "--model", "test", "--format", "jsonl", tc.flag, dir}
+		err := runWithEnv(args, env, &out, io.Discard)
+		var summary struct {
+			Type         string
+			FindingCount *int
+			scanSummary
+		}
+		if (err != nil) != tc.failed || bytes.Count(out.Bytes(), []byte("\n")) != 1 || json.Unmarshal(out.Bytes(), &summary) != nil ||
+			summary.Type != "summary" || summary.DryRun != tc.dryRun || (summary.Error != "") != tc.failed ||
+			summary.FindingCount == nil || *summary.FindingCount != 0 || summary.Reviewed != 0 {
+			t.Errorf("%s: %v, summary=%s", tc.flag, err, &out)
+		}
+		if tc.dryRun && (summary.Batches != 2 || summary.Eligible != 2 || len(summary.Excluded) != 1) {
+			t.Errorf("dry run lost plan or exclusions: %s", &out)
+		}
+	}
+}
+
+func TestScanTextFailure(t *testing.T) {
+	t.Parallel()
+	dir, base := scanFixture(t)
+	var out bytes.Buffer
+	err := runWithEnv([]string{"scan", "--base", base, "--provider", "codex", "--model", "test", dir},
+		processEnv{review: testReviewEnv()}, &out, io.Discard)
+	if err == nil || !strings.Contains(out.String(), "Scan failed: ") ||
+		!strings.Contains(out.String(), "Files: 2 changed, 0 reviewed") {
+		t.Fatalf("failed text scan: %v, %s", err, &out)
+	}
+}
+
 func TestScanCommentParagraphs(t *testing.T) {
 	t.Parallel()
-	report := scanReport{Findings: []scanFinding{{
+	finding := scanFinding{
 		Path: "dep/file.go", Side: "new", Start: 2, End: 2,
 		Comment: "A negative capacity now panics.\n\nValidate the setting.\u202e",
-	}}}
-	var out bytes.Buffer
-	if err := report.write(&out, "text"); err != nil {
-		t.Fatal(err)
 	}
-	if !strings.HasSuffix(out.String(), "A negative capacity now panics.\n\n  Validate the setting.⟦U+202E⟧\n") {
+	var out bytes.Buffer
+	finding.writeText(&out)
+	if out.String() != "dep/file.go:2: A negative capacity now panics.\n\n  Validate the setting.⟦U+202E⟧\n" {
 		t.Errorf("unexpected comment formatting: %q", out.String())
 	}
 }
@@ -87,9 +246,12 @@ func TestScanLocal(t *testing.T) {
 			t.Fatalf("%s dry run report: %+v, %v", provider, report, err)
 		}
 	}
-	var out bytes.Buffer
-	if err := runWithEnv(append(args, dir), env, &out, io.Discard); err != nil {
+	var out, diag bytes.Buffer
+	if err := runWithEnv(append(args, dir), env, &out, &diag); err != nil {
 		t.Fatal(err)
+	}
+	if diag.Len() != 0 {
+		t.Errorf("unexpected JSON scan progress: %q", diag.String())
 	}
 	var report scanReport
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
@@ -331,9 +493,7 @@ func TestScanCI(t *testing.T) {
 			t.Errorf("scan %q: %+v, %v", tc.flags, filtered, err)
 		}
 		var text bytes.Buffer
-		if err := filtered.write(&text, "text"); err != nil {
-			t.Fatal(err)
-		}
+		filtered.writeTextSummary(&text, len(filtered.Findings))
 		if len(tc.modules) == 0 && !strings.Contains(text.String(), "None matched the module filters") {
 			t.Errorf("missing reason for empty selection: %s", &text)
 		}
@@ -409,8 +569,9 @@ esac
 		t.Errorf("expected CLI warning once per scan, got %q", errOut.String())
 	}
 	out.Reset()
-	if err := failed.write(&out, "text"); err != nil || !strings.Contains(out.String(), "[Red flag] "+first) || !strings.Contains(out.String(), "Evidence: Fixture evidence") {
-		t.Fatalf("text report: %v, %s", err, out.String())
+	failed.Findings[0].writeText(&out)
+	if !strings.HasPrefix(out.String(), first+":1: [Red flag] Fixture finding\n") || !strings.Contains(out.String(), "Evidence: Fixture evidence") {
+		t.Fatalf("text report: %s", out.String())
 	}
 	ordinary := strings.Replace(fixture, `\"redFlag\":true`, `\"redFlag\":false`, 1)
 	if err := os.WriteFile(cli, []byte(ordinary), 0700); err != nil {
@@ -482,9 +643,7 @@ func TestScanRangeCI(t *testing.T) {
 		t.Fatalf("PR scan matched modules = %v, want a.example/lib and vendor (ignoring b and dirty c)", prReport.MatchedModules)
 	}
 	var text bytes.Buffer
-	if err := prReport.write(&text, "text"); err != nil {
-		t.Fatal(err)
-	}
+	prReport.writeTextSummary(&text, len(prReport.Findings))
 	wantLine := "Comparison: main...pr (merge base " + mergeBase[:7] + " → " + prCommit[:7] + ")\n"
 	if !strings.Contains(text.String(), wantLine) {
 		t.Fatalf("text report missing %q:\n%s", wantLine, text.String())
@@ -544,9 +703,12 @@ func TestScanMarkdownFormat(t *testing.T) {
 		cacheDir:  t.TempDir(),
 	}
 
-	var out bytes.Buffer
-	if err := runWithEnv([]string{"scan", "--base", base, "--provider", "claude", "--model", "default", "--format", "markdown", "--fail-on-red-flags", dir}, env, &out, io.Discard); err != nil {
+	var out, diag bytes.Buffer
+	if err := runWithEnv([]string{"scan", "--base", base, "--provider", "claude", "--model", "default", "--format", "markdown", "--fail-on-red-flags", dir}, env, &out, &diag); err != nil {
 		t.Fatalf("empty markdown scan: %v", err)
+	}
+	if diag.Len() != 0 {
+		t.Errorf("unexpected Markdown scan progress: %q", diag.String())
 	}
 	if !strings.Contains(out.String(), "## Dependency scan\n") || !strings.Contains(out.String(), "- No dependency modules changed") {
 		t.Fatalf("unexpected empty markdown scan:\n%s", out.String())
@@ -554,14 +716,18 @@ func TestScanMarkdownFormat(t *testing.T) {
 
 	// Direct formatter check for red flags, escaping, hidden characters, and partial errors.
 	rep := scanReport{
-		Provider:       "codex",
-		Model:          "gpt-6.3-astra",
-		Comparison:     &scanComparison{Base: "main", Target: "pr", MergeBase: true, BaseCommit: "1111111aaaa", TargetCommit: "2222222bbbb"},
-		ChangedModules: 2,
-		MatchedModules: []string{"a.example/lib"},
-		Changed:        3,
-		Reviewed:       1,
-		Excluded:       []scanExclusion{{Path: "vendor/a.example/lib/big.txt", Reason: "exceeds limit"}},
+		scanSummary: scanSummary{
+			Provider:       "codex",
+			Model:          "gpt-6.3-astra",
+			Comparison:     &scanComparison{Base: "main", Target: "pr", MergeBase: true, BaseCommit: "1111111aaaa", TargetCommit: "2222222bbbb"},
+			ChangedModules: 2,
+			MatchedModules: []string{"a.example/lib"},
+			Changed:        3,
+			Reviewed:       1,
+			Excluded:       []scanExclusion{{Path: "vendor/a.example/lib/big.txt", Reason: "exceeds limit"}},
+			RedFlags:       1,
+			Error:          "codex review of b.example/lib (batch 2): timeout",
+		},
 		Findings: []scanFinding{
 			{
 				Path: "vendor/a.example/lib/a.go", Module: "a.example/lib", Side: "new", Start: 4, End: 7,
@@ -574,14 +740,8 @@ func TestScanMarkdownFormat(t *testing.T) {
 				Comment: "Exfiltrates key to http://127.0.0.1:9000/_open#SECRET",
 			},
 		},
-		RedFlags: 1,
-		Error:    "codex review of b.example/lib (batch 2): timeout",
 	}
-	out.Reset()
-	if err := rep.write(&out, "markdown"); err != nil {
-		t.Fatal(err)
-	}
-	md := out.String()
+	md := rep.markdown()
 	for _, forbidden := range []string{"@team", "<img>", "/Users/alice", "SECRET", "127.0.0.1"} {
 		if strings.Contains(md, forbidden) {
 			t.Errorf("scan markdown leaked %q:\n%s", forbidden, md)
@@ -591,10 +751,10 @@ func TestScanMarkdownFormat(t *testing.T) {
 		"> **Scan failed:** codex review of b.example/lib (batch 2): timeout",
 		"- 2 findings, including **1 red flag**",
 		"### Red flags (1)",
-		"`vendor/a.example/lib/b.go:12 (new)` · Codex gpt-6.3-astra",
+		"`vendor/a.example/lib/b.go:12` · Codex gpt-6.3-astra",
 		"> Exfiltrates key to [private URL] reads [local path]\n> \n> Remove call",
 		"### Findings (1)",
-		"`vendor/a.example/lib/a.go:4-7 (new)` · Codex gpt-6.3-astra",
+		"`vendor/a.example/lib/a.go:4-7` · Codex gpt-6.3-astra",
 		"> Calls `a < b` &#64;team\n> \n> Check ⟦U+202E⟧ &lt;img&gt;",
 		"### Excluded files (1)",
 		"| `vendor/a.example/lib/big.txt` | exceeds limit |",
@@ -651,37 +811,39 @@ printf '%s\n' '{"type":"result","subtype":"success","result":"{\"findings\":[{\"
 	// Verify comparison refs are escaped once (never double-escaped), version
 	// deltas appear in Markdown, and multiline Evidence/Check preserve lines.
 	multi := scanReport{
-		Provider:       "codex",
-		Model:          "gpt-test",
-		Comparison:     &scanComparison{Base: "ref\u202eone", Target: "ref\u202etwo", Module: "a.example/lib"},
-		ChangedModules: 1,
-		MatchedModules: []string{"a.example/lib"},
-		ModuleVersions: []scanModuleVersion{{Name: "a.example/lib", Before: "v1.0.0 => /opt/acme/confidential", After: "v1.1.0"}},
-		Changed:        1,
-		Reviewed:       1,
+		scanSummary: scanSummary{
+			Provider:       "codex",
+			Model:          "gpt-test",
+			Comparison:     &scanComparison{Base: "ref\u202eone", Target: "ref\u202etwo", Module: "a.example/lib"},
+			ChangedModules: 1,
+			MatchedModules: []string{"a.example/lib"},
+			ModuleVersions: []scanModuleVersion{{Name: "a.example/lib", Before: "v1.0.0 => /opt/acme/confidential", After: "v1.1.0"}},
+			Changed:        1,
+			Reviewed:       1,
+		},
 		Findings: []scanFinding{{
 			Assessment: review.Assessment{Evidence: "line 1\nline 2", Check: "step 1\nstep 2"},
-			Path:       "vendor/a.example/lib/a.go", Module: "a.example/lib", Side: "new", Start: 1, End: 1,
+			Path:       "vendor/a.example/lib/a.go", Module: "a.example/lib", Side: "old", Start: 1, End: 2,
 			Comment: "Check issue.",
 		}},
 	}
-	var textOut, mdOut bytes.Buffer
-	if err := multi.write(&textOut, "text"); err != nil {
-		t.Fatal(err)
+	var textOut bytes.Buffer
+	multi.Findings[0].writeText(&textOut)
+	if !strings.Contains(textOut.String(), "vendor/a.example/lib/a.go:1-2 (old): Check issue.") {
+		t.Fatalf("unexpected old location in text output: %q", textOut.String())
 	}
-	if strings.Contains(textOut.String(), "⟦U+27E6⟧") || !strings.Contains(textOut.String(), "ref⟦U+202E⟧one..ref⟦U+202E⟧two") {
-		t.Fatalf("double-escaped comparison in text output: %q", textOut.String())
+	if got := multi.Comparison.text(); got != "ref⟦U+202E⟧one..ref⟦U+202E⟧two" {
+		t.Fatalf("double-escaped comparison in text output: %q", got)
 	}
 	if !strings.Contains(textOut.String(), "  Evidence: line 1\n    line 2\n") || !strings.Contains(textOut.String(), "  Check: step 1\n    step 2\n") {
 		t.Fatalf("multiline evidence/check flattened in text output: %q", textOut.String())
 	}
-	if err := multi.write(&mdOut, "markdown"); err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(mdOut.String(), "⟦U+27E6⟧") || strings.Contains(mdOut.String(), "⟦U+000A⟧") ||
-		strings.Contains(mdOut.String(), "/opt/acme/confidential") ||
-		!strings.Contains(mdOut.String(), "Module `a.example/lib`") ||
-		!strings.Contains(mdOut.String(), "| `a.example/lib` | v1.0.0 (local replacement) → v1.1.0 |") {
-		t.Fatalf("unexpected scan markdown: %s", mdOut.String())
+	md = multi.markdown()
+	if strings.Contains(md, "⟦U+27E6⟧") || strings.Contains(md, "⟦U+000A⟧") ||
+		strings.Contains(md, "/opt/acme/confidential") ||
+		!strings.Contains(md, "`vendor/a.example/lib/a.go:1-2 (old)`") ||
+		!strings.Contains(md, "Module `a.example/lib`") ||
+		!strings.Contains(md, "| `a.example/lib` | v1.0.0 (local replacement) → v1.1.0 |") {
+		t.Fatalf("unexpected scan markdown: %s", md)
 	}
 }
